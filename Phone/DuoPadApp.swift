@@ -28,7 +28,8 @@ private struct PadScreen: View {
     var body: some View {
         NavigationStack {
             GeometryReader { proxy in
-                let wide = proxy.size.width >= 620
+                // A short landscape window still needs its full height and width for the pad.
+                let wide = proxy.size.width >= 600 && proxy.size.height >= 500
                 VStack(spacing: 12) {
                     HStack(spacing: 12) {
                         Picker("Input mode", selection: $mode) {

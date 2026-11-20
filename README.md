@@ -62,7 +62,7 @@ The checks cover gesture transitions, aspect-fit drawing coordinates, held-butto
 | Xcode 27.2 builds | Signed macOS and generic iOS device builds passed. The generic iOS simulator build passed. |
 | Automated input and TLS checks | Passed on macOS. |
 | Two-process integration on the Mac | The client discovered the receiver through Bonjour, paired, restored its saved Keychain pairing after relaunch, rejected an incorrect key, and reconnected after a mid-drag disconnect. Recorded events showed one release and no stale click. The test used isolated credentials and a sample shortcut catalog. |
-| Live Mac apps | The receiver launches and the Mac shortcut catalog can be read. Finder, browser, media-player, and saved workflow behavior require live acceptance checks. |
+| Live Mac apps | The signed receiver launched. Its catalog and runner found a temporary saved Number shortcut by identifier and ran it successfully. A separate run returned the expected value, 4729. Live Finder, browser scrolling, and media playback checks are pending. |
 | Duo simulator | The simulator target builds. Runtime layout and interaction checks are pending. |
 | Physical Duo | The connected phone reports iOS 27.2. Developer Mode was disabled during initial verification, so haptics and Pencil strokes in Preview remain unverified. |
 
