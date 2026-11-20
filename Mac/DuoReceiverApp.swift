@@ -39,7 +39,12 @@ private struct ReceiverPanel: View {
             if !model.accessibility {
                 Text("Allow Accessibility so the Duo can control your pointer and media keys.")
                     .fixedSize(horizontal: false, vertical: true)
-                Button("Allow Accessibility…") { model.requestPermission() }
+                HStack {
+                    Button("Allow Accessibility…") { model.requestPermission() }
+                    Button("Show app in Finder") {
+                        NSWorkspace.shared.activateFileViewerSelecting([Bundle.main.bundleURL])
+                    }
+                }
             }
             if !model.pairingKey.isEmpty {
                 HStack {
