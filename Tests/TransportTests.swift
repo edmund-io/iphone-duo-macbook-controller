@@ -13,6 +13,7 @@ enum TransportTests {
         var authenticated = 0
         var received: [WireMessage] = []
         var closed = false
+        var interruptedDrags = 0
 
         listener.newConnectionHandler = { connection in
             let peer = PeerChannel(connection)
@@ -21,11 +22,17 @@ enum TransportTests {
                 authenticated += 1
                 peer.send(.welcome(aspectRatio: 1.6))
             }
-            peer.onMessage = { message in
+            var held = false
+            peer.onMessage = { [weak peer] message in
                 received.append(message)
-                peer.send(message)
+                if message == .input(.dragBegin) { held = true }
+                if message == .input(.releaseAll) || message == .input(.dragEnd) { held = false }
+                peer?.send(message)
             }
-            peer.onClose = { _ in closed = true }
+            peer.onClose = { _ in
+                if held { interruptedDrags += 1 }
+                closed = true
+            }
             peer.start()
         }
         var listening = false
@@ -64,9 +71,22 @@ enum TransportTests {
         wait("reconnect after failed handshake") { reconnected }
         precondition(authenticated == 2)
         replacement.close()
+
+        // A suspended peer can leave TCP open. Stop answering heartbeats after starting a drag.
+        let silent = NWConnection(to: endpoint, using: DuoNetwork.parameters(key: key))
+        let body = try JSONEncoder().encode(WireMessage.input(.dragBegin))
+        var size = UInt32(body.count).bigEndian
+        let frame = withUnsafeBytes(of: &size) { Data($0) } + body
+        silent.stateUpdateHandler = { [weak silent] state in
+            if case .ready = state { silent?.send(content: frame, completion: .idempotent) }
+        }
+        silent.start(queue: .main)
+        wait("silent peer started a drag") { received.count == actions.count + 1 }
+        wait("heartbeat expiry released the drag") { interruptedDrags == 1 }
+        silent.cancel()
         listener.cancel()
         accepted.forEach { $0.close() }
-        print("Transport passed: key format, authenticated TLS, ordered messages, disconnect, wrong key, reconnect.")
+        print("Transport passed: key format, authenticated TLS, ordered messages, disconnect, wrong key, reconnect, silent-peer timeout.")
     }
 
     static func wait(_ name: String, until condition: () -> Bool) {

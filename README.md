@@ -42,6 +42,7 @@ Open **Options → Gesture guide** for the same gestures on the Duo. **Haptic fe
 - **Mac missing from the list.** Launch the receiver and check Local Network permission on both devices. Guest Wi-Fi, client isolation, VPNs, and firewalls can block Bonjour discovery or the subsequent connection. Try a shared private network.
 - **Pairing fails after a reset or rename.** Use **Forget this Mac** on the phone, select the currently advertised Mac, and enter the current key. Rebuilding with a different bundle ID also changes which Keychain item the app uses.
 - **Connected, but the cursor stays still.** Enable Accessibility for the running copy of DuoReceiver. Reopen it after changing permission if needed. Use the same signed build location for subsequent launches.
+- **Xcode reports that the profile excludes the Duo.** Select the physical Duo as the run destination and use automatic signing to register it. If Xcode reports a pending Program License Agreement, the developer team’s Account Holder must review it in their Apple Developer account before Xcode can update the profile.
 - **A shortcut is unavailable.** Check it still exists and runs from Shortcuts on the Mac, then refresh the deck editor. Shortcuts can request their own permissions.
 - **No Pencil strokes.** Verify the Pencil model and iOS version, pair the Pencil with the Duo, focus Preview’s canvas, and choose **Sketch**. Fingers operate the trackpad. Drawing mode accepts Pencil contacts.
 
@@ -55,7 +56,7 @@ xcodebuild -project DuoTrackpad.xcodeproj -scheme DuoPad -destination 'generic/p
 ./Scripts/test.sh
 ```
 
-The checks cover gesture transitions, aspect-fit drawing coordinates, held-button cleanup, media event construction, shortcut identifier selection, and a TLS round trip with good and bad keys. They capture Quartz events in memory and leave the desktop pointer alone.
+The checks cover gesture transitions, aspect-fit drawing coordinates, held-button cleanup, media event construction, shortcut identifier selection, and a TLS round trip with good and bad keys, and heartbeat expiry when a peer goes silent during a drag. They capture Quartz events in memory and leave the desktop pointer alone.
 
 | Verification | Result |
 | --- | --- |
@@ -64,7 +65,7 @@ The checks cover gesture transitions, aspect-fit drawing coordinates, held-butto
 | Two-process integration on the Mac | The client discovered the receiver through Bonjour, paired, restored its saved Keychain pairing after relaunch, rejected an incorrect key, and reconnected after a mid-drag disconnect. Recorded events showed one release and no stale click. The test used isolated credentials and a sample shortcut catalog. |
 | Live Mac apps | The signed receiver launched. Its catalog and runner found a temporary saved Number shortcut by identifier and ran it successfully. A separate run returned the expected value, 4729. Live Finder, browser scrolling, and media playback checks are pending. |
 | Duo simulator | The simulator target builds. Runtime layout and interaction checks are pending. |
-| Physical Duo | The connected phone reports iOS 27.2. Developer Mode was disabled during initial verification, so haptics and Pencil strokes in Preview remain unverified. |
+| Physical Duo | Xcode detected a connected iOS 27.2 Duo with Developer Mode enabled. Installation is pending a provisioning profile that includes this phone. Haptics and Pencil strokes in Preview remain unverified. |
 
 ### Hardware checks
 
