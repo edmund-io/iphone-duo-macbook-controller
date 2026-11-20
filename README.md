@@ -65,7 +65,7 @@ The checks cover gesture transitions, aspect-fit drawing coordinates, held-butto
 | Two-process integration on the Mac | The client discovered the receiver through Bonjour, paired, restored its saved Keychain pairing after relaunch, rejected an incorrect key, and reconnected after a mid-drag disconnect. Recorded events showed one release and no stale click. The test used isolated credentials and a sample shortcut catalog. |
 | Live Mac apps | The signed receiver launched. Its catalog and runner found a temporary saved Number shortcut by identifier and ran it successfully. A separate run returned the expected value, 4729. Live Finder, browser scrolling, and media playback checks are pending. |
 | Duo simulator | The simulator target builds. Runtime layout and interaction checks are pending. |
-| Physical Duo | Xcode detected a connected iOS 27.2 Duo with Developer Mode enabled. Installation is pending a provisioning profile that includes this phone. Haptics and Pencil strokes in Preview remain unverified. |
+| Physical Duo | Xcode signed DuoPad for the physical iOS 27.2 Duo. Installation and launch succeeded on the phone. Tactile feedback and actual USB-C Pencil strokes in Preview await hands-on confirmation. |
 
 ### Hardware checks
 
