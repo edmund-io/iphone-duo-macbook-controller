@@ -1,0 +1,12 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/.."
+output=$(mktemp -d "${TMPDIR:-/tmp}/duopad-tests.XXXXXX")
+trap 'rm -rf "$output"' EXIT
+
+xcrun swiftc Shared/WireMessage.swift Phone/GestureEngine.swift Tests/GestureTests.swift -o "$output/gestures"
+"$output/gestures"
+xcrun swiftc Shared/WireMessage.swift Mac/MacInput.swift Mac/ShortcutCatalog.swift Tests/ReceiverTests.swift -o "$output/receiver"
+"$output/receiver"
+xcrun swiftc Shared/*.swift Tests/TransportTests.swift -o "$output/transport"
+"$output/transport"

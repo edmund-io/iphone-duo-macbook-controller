@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>NSLocalNetworkUsageDescription</key>
+    <string>Connect your iPhone Duo and Mac for trackpad, Pencil, and deck controls.</string>
+    <key>NSBonjourServices</key>
+    <array><string>_duopad._tcp</string></array>
+</dict>
+</plist>

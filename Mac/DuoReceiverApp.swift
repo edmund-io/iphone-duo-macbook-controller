@@ -1,11 +1,73 @@
+import AppKit
 import SwiftUI
+
+final class ReceiverDelegate: NSObject, NSApplicationDelegate {
+    let model = ReceiverModel()
+    func applicationDidFinishLaunching(_ notification: Notification) { model.start() }
+    func applicationWillTerminate(_ notification: Notification) { model.stop() }
+}
 
 @main
 struct DuoReceiverApp: App {
+    @NSApplicationDelegateAdaptor(ReceiverDelegate.self) private var delegate
+
     var body: some Scene {
-        MenuBarExtra("DuoReceiver", systemImage: "rectangle.and.hand.point.up.left") {
-            Text("DuoReceiver is ready.")
-            Button("Quit") { NSApp.terminate(nil) }
+        MenuBarExtra("Duo Receiver", systemImage: "computermouse") {
+            ReceiverPanel(model: delegate.model)
         }
+        .menuBarExtraStyle(.window)
+    }
+}
+
+private struct ReceiverPanel: View {
+    @ObservedObject var model: ReceiverModel
+    @State private var revealKey = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                Text("Duo Receiver").font(.headline)
+                Spacer()
+                Image(systemName: model.connected ? "link" : "antenna.radiowaves.left.and.right")
+                    .foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
+            }
+            Text(model.status)
+                .font(.callout)
+                .fixedSize(horizontal: false, vertical: true)
+            Divider()
+            if !model.accessibility {
+                Text("Allow Accessibility so the Duo can control your pointer and media keys.")
+                    .fixedSize(horizontal: false, vertical: true)
+                Button("Allow Accessibility…") { model.requestPermission() }
+            }
+            if !model.pairingKey.isEmpty {
+                HStack {
+                    Button(revealKey ? "Hide pairing key" : "Show pairing key") { revealKey.toggle() }
+                    Button("Copy key") {
+                        NSPasteboard.general.clearContents()
+                        NSPasteboard.general.setString(model.pairingKey, forType: .string)
+                    }
+                }
+                if revealKey {
+                    Text(model.pairingKey)
+                        .font(.system(.callout, design: .monospaced))
+                        .textSelection(.enabled)
+                }
+            }
+            Divider()
+            HStack {
+                Button("Forget pairing") {
+                    model.forget()
+                    revealKey = false
+                }
+                Spacer()
+                Button("Quit") { NSApp.terminate(nil) }
+            }
+        }
+        .padding(16)
+        .frame(width: 310)
+        .onAppear { model.refreshPermission() }
+        .onDisappear { revealKey = false }
     }
 }

@@ -205,6 +205,7 @@
 				CODE_SIGN_STYLE = Automatic;
 				DEVELOPMENT_TEAM = VHBYLKMAU6;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Config/LocalNetwork.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "Duo Pad";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.utilities";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
@@ -231,6 +232,7 @@
 				ENABLE_APP_SANDBOX = NO;
 				ENABLE_HARDENED_RUNTIME = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Config/LocalNetwork.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "Duo Receiver";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.utilities";
 				INFOPLIST_KEY_LSUIElement = YES;
@@ -267,6 +269,7 @@
 				CODE_SIGN_STYLE = Automatic;
 				DEVELOPMENT_TEAM = VHBYLKMAU6;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Config/LocalNetwork.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "Duo Pad";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.utilities";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
@@ -293,6 +296,7 @@
 				ENABLE_APP_SANDBOX = NO;
 				ENABLE_HARDENED_RUNTIME = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Config/LocalNetwork.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "Duo Receiver";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.utilities";
 				INFOPLIST_KEY_LSUIElement = YES;
