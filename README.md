@@ -62,8 +62,10 @@ The checks cover gesture transitions, aspect-fit drawing coordinates, held-butto
 | --- | --- |
 | Xcode 27.2 builds | Signed macOS and generic iOS device builds passed. The generic iOS simulator build passed. |
 | Automated input and TLS checks | Passed on macOS. |
-| Two-process integration on the Mac | The client discovered the receiver through Bonjour, paired, restored its saved Keychain pairing after relaunch, rejected an incorrect key, and reconnected after a mid-drag disconnect. Recorded events showed one release and no stale click. The test used isolated credentials and a sample shortcut catalog. |
-| Live Mac apps | The signed receiver launched. An isolated receiver session reported the main display’s aspect ratio, returned the real Mac shortcut catalog, and rejected a missing shortcut identifier. The catalog and runner found a temporary saved Number shortcut by identifier and ran it successfully. A separate run returned the expected value, 4729. Live Finder, browser scrolling, and media playback checks are pending. |
+| Bonjour and pairing | Two processes discovered and paired, rejected a wrong key, and restored the Keychain pairing after relaunch. A disconnect during a drag produced one release. Offline clicks did not replay. |
+| Mac receiver and Shortcuts | The signed receiver launched. An isolated session returned the real display aspect ratio and Mac shortcut catalog. The runner executed a saved test shortcut by identifier and rejected an unknown identifier. |
+| Finder and browser input | In an authorized test host, the production input code opened the intended Finder folder on double-click and dragged a file into a drop folder. In a WebKit test window, real wheel events moved the page from 0 to 288 pixels, then back to 144 pixels. |
+| Media | The event tests cover all six media keys. In the authorized test host, two system Play / pause events paused and resumed a dedicated silent player. macOS identified the test player as the active destination before both presses. |
 | Duo simulator | The simulator target builds. Runtime layout and interaction checks are pending. |
 | Physical Duo | Xcode signed DuoPad for the physical iOS 27.2 Duo. Installation and launch succeeded on the phone. Tactile feedback and actual USB-C Pencil strokes in Preview await hands-on confirmation. |
 
