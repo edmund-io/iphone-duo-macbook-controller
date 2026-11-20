@@ -2,6 +2,10 @@
 
 Use an iPhone Duo as a wireless trackpad, a customizable control deck, or an Apple Pencil drawing surface for your Mac. **DuoPad** runs on the phone. **DuoReceiver** lives in the Mac menu bar. Both apps use the same local Wi-Fi network.
 
+## Privacy and security
+
+DuoPad works on your local network, even without internet access. Your Mac advertises its name on that network with Bonjour so the phone can find it. Input, display proportions, and the Shortcuts list travel directly between the two devices over an encrypted TLS connection. Both devices authenticate with a pairing key stored in Keychain. DuoPad has no accounts, analytics, or cloud relay, and it does not record input or capture your Mac’s screen. A Shortcut you run can contact its own online services.
+
 ## Run it
 
 You need Xcode 27.2 or later, a Mac running macOS 26 or later for the receiver, and a Duo running iOS 27.1 or later. Drawing requires **Apple Pencil (USB-C)** and **iOS 27.2**. The project uses Apple frameworks and opens directly in Xcode. [Pencil compatibility](https://support.apple.com/en-us/108937) · [Duo development guide](https://developer.apple.com/iphone-duo/prepare/)
@@ -19,7 +23,7 @@ You need Xcode 27.2 or later, a Mac running macOS 26 or later for the receiver, 
 4. Select **DuoPad → your iPhone Duo** and press **⌘R**. Allow Local Network access on the phone. After installation you can launch the apps directly. The cable is only needed for initial deployment if wireless development is unavailable.
 5. Put both devices on the same Wi-Fi. In the Mac receiver menu, choose **Copy key** or **Show pairing key**. On the Duo, tap **Choose Mac**, select the receiver, and paste or type the full key. Tap **Pair with Mac**, then **Done**. Universal Clipboard works if enabled on both devices.
 
-The Mac generates a random key. The apps use it to authenticate an encrypted TLS connection and store the pairing in their respective Keychains. The Duo reconnects when you reopen the app and the saved Mac is available. **Forget this Mac** clears the phone’s pairing. **Forget pairing** on the receiver disconnects the session and generates a new key.
+The Duo reconnects when you reopen the app and the saved Mac is available. **Forget this Mac** clears the phone’s pairing. **Forget pairing** on the receiver disconnects the session and generates a new random key.
 
 ## Use it
 
@@ -37,6 +41,8 @@ The Mac generates a random key. The apps use it to authenticate an encrypted TLS
 | Pinch apart / together with two fingers | Zoom in / out in steps in Safari, Chrome, or Preview |
 
 For a long text selection, place your second finger before lifting the first. It takes over at the current cursor position, even if you land at the opposite edge of the pad. Repeat as often as you need. A thin ring follows each fingertip on the trackpad and fades on lift. With iOS **Reduce Motion** enabled, the rings disappear immediately.
+
+During a touch, DuoPad requests the display’s highest supported refresh rate. Two-finger scrolling follows your fingers and stops on lift. Pinching uses the frontmost app’s zoom shortcuts, so Safari, Chrome, and Preview each choose the size of a zoom step.
 
 Open **Options → Gesture guide** for the gestures on the Duo. **Haptic feedback** can be toggled from Options. Folding, switching modes, backgrounding, or losing the connection ends held input. A silent network loss is detected after about four seconds.
 
@@ -70,7 +76,7 @@ The checks cover finger handoff, gesture recognition, aspect-fit drawing coordin
 
 | Verification | Result |
 | --- | --- |
-| Xcode 27.2 builds | Version 0.2 built for macOS, the physical iOS 27.2 Duo, and the iOS 27.2 Duo simulator. |
+| Xcode 27.2 builds | Version 0.3 built for macOS, the physical iOS 27.2 Duo, and the iOS 27.2 Duo simulator. |
 | Automated input and TLS checks | Passed on macOS. |
 | Bonjour and pairing | Two processes discovered and paired, rejected a wrong key, and restored the Keychain pairing after relaunch. A disconnect during a drag produced one release. On reconnect to a receiver using the original handshake, the updated phone client continued sending ordinary clicks and withheld navigation actions. |
 | Text selection in TextEdit | Repeated overlapping finger contacts selected the same 122 characters across four lines with either finger lifting first. The production gesture recognizer and receiver produced one mouse-down and one final mouse-up per selection. |
@@ -82,7 +88,9 @@ The checks cover finger handoff, gesture recognition, aspect-fit drawing coordin
 | Media | The event tests cover all six media keys. In the authorized test host, two system Play / pause events paused and resumed a dedicated silent player. macOS identified the test player as the active destination before both presses. |
 | Duo simulator input | On iOS 27.2, the paired app sent single, double and two-finger secondary clicks, a complete drag, a media command and a selected shortcut to a test receiver. Relaunch restored the pairing and deck. Fingers produced no input in Pencil mode. |
 | Duo simulator layout | In fullscreen, the pad occupied the full 951-point width of the unfolded display. The menu stayed accessible with an empty deck and stayed fixed while an overflowing row scrolled. Rotation retained the bottom row. On the folded display, fullscreen retained its menu and the normal layout opened the Controls sheet. Relaunch restored fullscreen and pairing. |
-| Physical Duo | DuoPad 0.2 (build 2) installed and launched on the iOS 27.2 phone. Haptic feel and strokes with a physical USB-C Apple Pencil await hands-on confirmation. |
+| Physical Duo | DuoPad 0.3 (build 3) installed and launched on the iOS 27.2 phone. Haptic feel and strokes with a physical USB-C Apple Pencil await hands-on confirmation. |
+| Input response over Wi-Fi | A test on the physical Duo replayed the same slow movements in versions 0.2 and 0.3. Median time from movement onset until the Mac generated its first input event and acknowledged it back to the phone fell from 76.8 to 35.0 ms for the pointer, 77.7 to 35.0 ms for scrolling, and 119.2 to 77.5 ms for pinch zoom. Each median covers 12 trials at 120 scripted samples per second. Screen rendering and physical finger motion are outside this measurement. |
+| Wi-Fi jitter | Both versions saw occasional gaps close to 100 ms between updates. Version 0.3 combines compatible cursor or scroll samples that arrive together after a gap and preserves their total distance. Drag and Pencil samples keep their individual positions. |
 
 ### Hardware checks
 

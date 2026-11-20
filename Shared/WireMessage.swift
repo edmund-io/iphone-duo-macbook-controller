@@ -5,12 +5,16 @@ enum NavigationGesture: String, Codable, CaseIterable {
     case back, forward, zoomIn, zoomOut
 }
 
+enum ScrollPhase: String, Codable {
+    case began, changed, ended, cancelled
+}
+
 enum InputAction: Codable, Equatable {
     case move(dx: Double, dy: Double)
     case click(count: Int)
     case rightClick
     case dragBegin, dragEnd
-    case scroll(dx: Double, dy: Double)
+    case scroll(dx: Double, dy: Double, phase: ScrollPhase? = nil)
     case gesture(NavigationGesture)
     case pencilDown(x: Double, y: Double)
     case pencilMove(x: Double, y: Double)

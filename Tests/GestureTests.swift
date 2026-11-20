@@ -32,8 +32,8 @@ enum GestureTests {
 
         precondition(gesture.begin(both, at: 4).isEmpty)
         let scrolled = [1: CGPoint(x: 32, y: 62), 2: CGPoint(x: 82, y: 62)]
-        precondition(gesture.move(scrolled) == [.scroll(dx: 12, dy: 22)])
-        precondition(gesture.end([1: scrolled[1]!], at: 4.1).isEmpty)
+        precondition(gesture.move(scrolled) == [.scroll(dx: 12, dy: 22, phase: .began)])
+        precondition(gesture.end([1: scrolled[1]!], at: 4.1) == [.scroll(dx: 0, dy: 0, phase: .ended)])
         precondition(gesture.move(second).isEmpty)
         precondition(gesture.end(second, at: 4.21).isEmpty)
 
@@ -64,6 +64,7 @@ enum GestureTests {
         precondition(DrawingArea(bounds: .zero, aspectRatio: 1).normalized(.zero) == nil)
 
         testDragHandoffs()
+        testSlowMovement()
         testPinchAndScroll()
         testSwipes()
         testOlderReceiver()
@@ -112,33 +113,63 @@ enum GestureTests {
         [1: CGPoint(x: left, y: y), 2: CGPoint(x: right, y: y)]
     }
 
+    private static func testSlowMovement() {
+        var gesture = GestureEngine()
+        _ = gesture.begin([1: .zero], at: 0)
+        precondition(gesture.move([1: CGPoint(x: 0.75, y: 0)]).isEmpty)
+        precondition(gesture.move([1: CGPoint(x: 1.5, y: 0)]).isEmpty)
+        precondition(gesture.move([1: CGPoint(x: 2.25, y: 0)]) == [.move(dx: 2.25, dy: 0)])
+        precondition(gesture.move([1: CGPoint(x: 2.5, y: 0)]) == [.move(dx: 0.25, dy: 0)])
+        precondition(gesture.hold(at: 0.6).isEmpty)
+        precondition(gesture.end([1: CGPoint(x: 2.5, y: 0)], at: 0.7).isEmpty)
+
+        // Tiny live jitter and a small change only on lift still give one click.
+        _ = gesture.begin([1: .zero], at: 1)
+        precondition(gesture.move([1: CGPoint(x: -0.75, y: 1)]).isEmpty)
+        precondition(gesture.end([1: CGPoint(x: 4, y: 0)], at: 1.1) == [.click(count: 1)])
+        _ = gesture.begin([1: .zero], at: 1.6)
+        precondition(gesture.move([1: CGPoint(x: 3, y: 0)]).isEmpty)
+        precondition(gesture.end([1: CGPoint(x: 3, y: 0)], at: 1.7) == [.click(count: 1)])
+        _ = gesture.begin(pair(0, 100), at: 2)
+        precondition(gesture.move([1: CGPoint(x: 0, y: 4.5)]).isEmpty)
+        precondition(gesture.end(pair(0, 100, y: 4.5), at: 2.1) == [.rightClick])
+        _ = gesture.begin(pair(0, 100), at: 3)
+        precondition(gesture.move(pair(0, 100, y: 2.25)) == [.scroll(dx: 0, dy: 2.25, phase: .began)])
+        precondition(gesture.move(pair(0, 100, y: 2.5)) == [.scroll(dx: 0, dy: 0.25, phase: .changed)])
+        precondition(gesture.end(pair(0, 100, y: 3), at: 3.1) == [.scroll(dx: 0, dy: 0.5, phase: .changed),
+                                                                     .scroll(dx: 0, dy: 0, phase: .ended)])
+        precondition(gesture.cancel().isEmpty)
+    }
+
     private static func testPinchAndScroll() {
         var gesture = GestureEngine()
         let initial = pair(0, 100)
         precondition(gesture.begin(initial, at: 0).isEmpty)
         precondition(gesture.move(pair(-3, 103)).isEmpty)
-        precondition(gesture.move(pair(-11, 111)) == [.gesture(.zoomIn)])
+        precondition(gesture.move(pair(-6.5, 106.5)) == [.gesture(.zoomIn)])
+        precondition(gesture.move(pair(-5, 105)).isEmpty)
+        precondition(gesture.move(pair(-11, 111)).isEmpty)
         precondition(gesture.move(pair(-9, 109)).isEmpty)
         precondition(gesture.move(pair(-24, 124)) == [.gesture(.zoomIn)])
-        precondition(gesture.move(pair(-1, 101)) == [.gesture(.zoomOut)])
-        precondition(gesture.move(pair(10, 90)) == [.gesture(.zoomOut), .gesture(.zoomOut)])
+        precondition(gesture.move(pair(-1, 101)) == [.gesture(.zoomOut), .gesture(.zoomOut)])
+        precondition(gesture.move(pair(10, 90)) == [.gesture(.zoomOut)])
         precondition(gesture.move(pair(10, 90, y: 60)).isEmpty)
         precondition(gesture.end([1: CGPoint(x: 10, y: 60)], at: 0.2).isEmpty)
         precondition(gesture.end([2: CGPoint(x: 90, y: 60)], at: 0.23).isEmpty)
 
         precondition(gesture.begin(initial, at: 1).isEmpty)
-        precondition(gesture.move(pair(3, 103, y: 3)).isEmpty)
-        precondition(gesture.move(pair(4, 104, y: 20)) == [.scroll(dx: 4, dy: 20)])
+        precondition(gesture.move(pair(3, 103, y: 3)) == [.scroll(dx: 3, dy: 3, phase: .began)])
+        precondition(gesture.move(pair(4, 104, y: 20)) == [.scroll(dx: 1, dy: 17, phase: .changed)])
         precondition(gesture.move(pair(-30, 138, y: 20)).isEmpty)
-        precondition(gesture.move(pair(-29, 139, y: 18)) == [.scroll(dx: 1, dy: -2)])
-        precondition(gesture.begin([3: .zero], at: 1.1).isEmpty)
+        precondition(gesture.move(pair(-29, 139, y: 18)) == [.scroll(dx: 1, dy: -2, phase: .changed)])
+        precondition(gesture.begin([3: .zero], at: 1.1) == [.scroll(dx: 0, dy: 0, phase: .cancelled)])
         precondition(gesture.move([1: CGPoint(x: 80, y: 18), 2: CGPoint(x: 180, y: 18), 3: CGPoint(x: 100, y: 0)]).isEmpty)
         precondition(gesture.cancel() == [.releaseAll])
 
         // Subthreshold pinching may disqualify a tap without producing zoom.
         precondition(gesture.begin(initial, at: 2).isEmpty)
-        precondition(gesture.move(pair(7, 93)).isEmpty)
-        precondition(gesture.end(pair(7, 93), at: 2.1).isEmpty)
+        precondition(gesture.move(pair(4, 96)).isEmpty)
+        precondition(gesture.end(pair(4, 96), at: 2.1).isEmpty)
         precondition(gesture.begin(pair(50, 50), at: 3).isEmpty)
         precondition(gesture.move(pair(49, 51)).isEmpty)
         precondition(gesture.cancel() == [.releaseAll])
@@ -146,8 +177,8 @@ enum GestureTests {
         // UIKit may deliver one horizontal movement before the other finger's.
         precondition(gesture.begin(initial, at: 4).isEmpty)
         precondition(gesture.move([1: CGPoint(x: 23, y: 0)]).isEmpty)
-        precondition(gesture.move([2: CGPoint(x: 123, y: 0)]) == [.scroll(dx: 23, dy: 0)])
-        precondition(gesture.cancel() == [.releaseAll])
+        precondition(gesture.move([2: CGPoint(x: 123, y: 0)]) == [.scroll(dx: 23, dy: 0, phase: .began)])
+        precondition(gesture.cancel() == [.scroll(dx: 0, dy: 0, phase: .cancelled), .releaseAll])
         precondition(gesture.begin(initial, at: 5).isEmpty)
         precondition(gesture.move([2: CGPoint(x: 122, y: 0)]).isEmpty)
         precondition(gesture.move([2: CGPoint(x: 126, y: 0)]) == [.gesture(.zoomIn)])
@@ -201,17 +232,17 @@ enum GestureTests {
             precondition(gesture.end(chord(count, dx: 64), at: 0.2).isEmpty)
         }
         precondition(gesture.begin(pair(0, 100), at: 1).isEmpty)
-        precondition(gesture.move(pair(0, 140)) == [.scroll(dx: 20, dy: 0)])
-        precondition(gesture.cancel() == [.releaseAll])
+        precondition(gesture.move(pair(0, 140)) == [.scroll(dx: 20, dy: 0, phase: .began)])
+        precondition(gesture.cancel() == [.scroll(dx: 0, dy: 0, phase: .cancelled), .releaseAll])
         precondition(!gesture.supportsNavigationGestures)
         precondition(gesture.begin(chord(2), at: 2).isEmpty)
         precondition(gesture.end(chord(2), at: 2.1) == [.rightClick])
         precondition(gesture.begin(pair(0, 100), at: 3).isEmpty)
-        precondition(gesture.move([1: CGPoint(x: 8, y: 0)]) == [.scroll(dx: 4, dy: 0)])
-        precondition(gesture.cancel() == [.releaseAll])
+        precondition(gesture.move([1: CGPoint(x: 8, y: 0)]) == [.scroll(dx: 4, dy: 0, phase: .began)])
+        precondition(gesture.cancel() == [.scroll(dx: 0, dy: 0, phase: .cancelled), .releaseAll])
         precondition(gesture.begin([1: .zero], at: 4).isEmpty)
         precondition(gesture.move([1: CGPoint(x: 20, y: 0)]) == [.move(dx: 20, dy: 0)])
         precondition(gesture.begin([2: CGPoint(x: 100, y: 0)], at: 4.1).isEmpty)
-        precondition(gesture.move(pair(21, 101)) == [.scroll(dx: 1, dy: 0)])
+        precondition(gesture.move(pair(21, 101)) == [.scroll(dx: 1, dy: 0, phase: .began)])
     }
 }

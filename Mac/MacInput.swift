@@ -19,6 +19,7 @@ final class MacInput {
     private var lastMove = -Double.infinity
     private var eventNumber: Int64 = 0
     private var scrollRemainder = CGPoint.zero
+    private var scrollAnchor: CGPoint?
 
     init(mainDisplay: CGRect = CGDisplayBounds(CGMainDisplayID()), displays: [CGRect] = [],
          readCursor: @escaping () -> CGPoint = { CGEvent(source: nil)?.location ?? .zero },
@@ -79,12 +80,19 @@ final class MacInput {
     }
 
     private func mouse(_ type: CGEventType, at point: CGPoint, button: CGMouseButton = .left,
-                       count: Int64 = 1, delta: CGPoint = .zero) {
+                       count: Int64 = 1, from start: CGPoint? = nil) {
+        finishScroll(.cancelled)
         guard let event = CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: point, mouseButton: button) else { return }
         event.setIntegerValueField(.mouseEventNumber, value: eventNumber)
         event.setIntegerValueField(.mouseEventClickState, value: count)
-        event.setIntegerValueField(.mouseEventDeltaX, value: Int64(delta.x.rounded()))
-        event.setIntegerValueField(.mouseEventDeltaY, value: Int64(delta.y.rounded()))
+        // Relative-motion consumers use integral deltas. Difference the accumulated
+        // positions so a run of subpixel samples still sends the full distance.
+        if let start {
+            let dx = point.x.rounded(.toNearestOrEven) - start.x.rounded(.toNearestOrEven)
+            let dy = point.y.rounded(.toNearestOrEven) - start.y.rounded(.toNearestOrEven)
+            event.setIntegerValueField(.mouseEventDeltaX, value: Int64(dx))
+            event.setIntegerValueField(.mouseEventDeltaY, value: Int64(dy))
+        }
         post(event)
         lastPoint = point
         lastMove = now()
@@ -105,6 +113,7 @@ final class MacInput {
 
     func releaseAll() {
         endHold()
+        finishScroll(.cancelled)
         lastPoint = nil
         scrollRemainder = .zero
     }
@@ -116,8 +125,7 @@ final class MacInput {
             let start = currentPoint()
             let point = bounded(CGPoint(x: start.x + min(max(dx, -65_535), 65_535),
                                         y: start.y + min(max(dy, -65_535), 65_535)))
-            mouse(hold == .drag ? .leftMouseDragged : .mouseMoved, at: point,
-                  delta: CGPoint(x: point.x - start.x, y: point.y - start.y))
+            mouse(hold == .drag ? .leftMouseDragged : .mouseMoved, at: point, from: start)
         case let .click(count):
             guard (1...2).contains(count) else { return }
             endHold()
@@ -135,24 +143,15 @@ final class MacInput {
             if hold != .drag { begin(.drag, at: currentPoint()) }
         case .dragEnd:
             if hold == .drag { endHold() }
-        case let .scroll(dx, dy):
-            guard hold == nil, dx.isFinite, dy.isFinite else { return }
-            let x = scrollRemainder.x + min(max(dx, -65_535), 65_535)
-            let y = scrollRemainder.y + min(max(dy, -65_535), 65_535)
-            let wheelX = Int32(x)
-            let wheelY = Int32(y)
-            scrollRemainder = CGPoint(x: x - Double(wheelX), y: y - Double(wheelY))
-            if wheelX != 0 || wheelY != 0,
-               let event = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2, wheel1: wheelY, wheel2: wheelX, wheel3: 0) {
-                post(event)
-            }
+        case let .scroll(dx, dy, phase):
+            scroll(dx: dx, dy: dy, phase: phase)
         case let .pencilDown(x, y):
             guard let point = pencilPoint(x: x, y: y) else { return }
             begin(.pencil, at: point)
         case let .pencilMove(x, y):
             guard hold == .pencil, let point = pencilPoint(x: x, y: y) else { return }
             let start = currentPoint()
-            mouse(.leftMouseDragged, at: point, delta: CGPoint(x: point.x - start.x, y: point.y - start.y))
+            mouse(.leftMouseDragged, at: point, from: start)
         case .pencilUp:
             if hold == .pencil { endHold() }
         case .releaseAll:
@@ -162,7 +161,55 @@ final class MacInput {
         }
     }
 
+    private func scroll(dx: Double, dy: Double, phase: ScrollPhase?) {
+        guard hold == nil, dx.isFinite, dy.isFinite else { return }
+        switch phase {
+        case .began:
+            finishScroll(.cancelled)
+            scrollAnchor = currentPoint()
+            scrollRemainder = .zero
+            // WebKit can consume the first event just to latch its scroll target.
+            // Start with a zero delta, then post all displacement as changed.
+            postWheel(x: 0, y: 0, phase: .began)
+        case .changed, .ended, .cancelled:
+            guard scrollAnchor != nil else { return }
+        case nil:
+            finishScroll(.cancelled)
+        }
+        if phase == .cancelled {
+            finishScroll(.cancelled)
+            return
+        }
+        let x = scrollRemainder.x + min(max(dx, -65_535), 65_535)
+        let y = scrollRemainder.y + min(max(dy, -65_535), 65_535)
+        let wheelX = Int32(x.rounded(.toNearestOrEven))
+        let wheelY = Int32(y.rounded(.toNearestOrEven))
+        scrollRemainder = CGPoint(x: x - Double(wheelX), y: y - Double(wheelY))
+        if wheelX != 0 || wheelY != 0 {
+            postWheel(x: wheelX, y: wheelY, phase: phase == nil ? nil : .changed)
+        }
+        if phase == .ended { finishScroll(.ended) }
+    }
+
+    private func postWheel(x: Int32, y: Int32, phase: CGScrollPhase?) {
+        guard let event = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2,
+                                  wheel1: y, wheel2: x, wheel3: 0) else { return }
+        if let phase, let scrollAnchor {
+            event.setIntegerValueField(.scrollWheelEventScrollPhase, value: Int64(phase.rawValue))
+            event.location = scrollAnchor
+        }
+        post(event)
+    }
+
+    private func finishScroll(_ phase: CGScrollPhase) {
+        guard scrollAnchor != nil else { return }
+        postWheel(x: 0, y: 0, phase: phase)
+        scrollAnchor = nil
+        scrollRemainder = .zero
+    }
+
     private func navigate(_ gesture: NavigationGesture) {
+        finishScroll(.cancelled)
         let arrow: Int
         switch gesture {
         case .spaceLeft: arrow = kVK_LeftArrow
@@ -264,6 +311,7 @@ final class MacInput {
     }
 
     func media(_ key: MediaKey) {
+        finishScroll(.cancelled)
         let code: Int32
         switch key {
         case .playPause: code = NX_KEYTYPE_PLAY

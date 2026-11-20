@@ -36,6 +36,7 @@ final class PadView: UIView {
     private var holdTimer: Timer?
     private var previousSize: CGSize = .zero
     private let rings = ContactRings()
+    private lazy var touchUpdates = UIUpdateLink(view: self)
 
     private var pencil: UITouch?
     private var lastPencilPoint: CGPoint?
@@ -145,6 +146,12 @@ final class PadView: UIView {
         } else {
             let points = fingerPoints(touches)
             guard !points.isEmpty else { return }
+            if !gestures.hasContacts, let screen = window?.windowScene?.screen {
+                let maximum = Float(screen.maximumFramesPerSecond)
+                touchUpdates.preferredFrameRateRange = CAFrameRateRange(minimum: min(60, maximum),
+                                                                        maximum: maximum, preferred: maximum)
+                touchUpdates.isEnabled = true
+            }
             rings.begin(points)
             let now = ProcessInfo.processInfo.systemUptime
             emit(gestures.begin(points, at: now))
@@ -186,6 +193,7 @@ final class PadView: UIView {
             rings.end(points, reduceMotion: UIAccessibility.isReduceMotionEnabled)
             holdTimer?.invalidate()
             emit(gestures.end(points, at: ProcessInfo.processInfo.systemUptime))
+            if !gestures.hasContacts { touchUpdates.isEnabled = false }
         }
     }
 
@@ -197,6 +205,7 @@ final class PadView: UIView {
     func cancelInput() {
         holdTimer?.invalidate()
         holdTimer = nil
+        touchUpdates.isEnabled = false
         rings.clear()
         if pencil != nil { send(.pencilUp) }
         clearInk()
@@ -227,7 +236,7 @@ final class PadView: UIView {
     private func fingerPoints(_ touches: Set<UITouch>) -> [Int: CGPoint] {
         var locations: [Int: CGPoint] = [:]
         for touch in touches where touch.type == .direct {
-            locations[Int(bitPattern: ObjectIdentifier(touch))] = touch.location(in: self)
+            locations[Int(bitPattern: ObjectIdentifier(touch))] = touch.preciseLocation(in: self)
         }
         return locations
     }

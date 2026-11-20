@@ -4,9 +4,11 @@ import Foundation
 /// A committed gesture owns its contacts until the last lift.
 struct GestureEngine {
     static let holdDuration: TimeInterval = 0.46
-    private static let slop: CGFloat = 6
+    private static let motionThreshold: CGFloat = 2
+    private static let tapAllowance: CGFloat = 6
     private static let swipeDistance: CGFloat = 44
     private static let zoomStep: CGFloat = 1.20
+    private static let zoomTrigger: CGFloat = 1.12
     private enum Phase {
         case idle, oneFinger, moving, dragging, twoFingers, rightTapEnding
         case scrolling, pinching, swiping, ignored
@@ -20,6 +22,7 @@ struct GestureEngine {
     private var previousCenter = CGPoint.zero
     private var zoomReference: CGFloat = 0
     private var pendingPinchSpan: CGFloat?
+    private var scrollStarted = false
     private var rightTapEligible = false
     private var started: TimeInterval = 0
     private var lastTap: (time: TimeInterval, point: CGPoint)?
@@ -29,6 +32,7 @@ struct GestureEngine {
     }
 
     var isWaitingForHold: Bool { phase == .oneFinger }
+    var hasContacts: Bool { !contacts.isEmpty }
 
     mutating func begin(_ new: [Int: CGPoint], at time: TimeInterval) -> [InputAction] {
         // Each begin event is newer than the existing fingers. IDs break ties
@@ -58,6 +62,7 @@ struct GestureEngine {
             // Extra fingers cannot turn an existing scroll, pinch or completed
             // swipe into a second gesture before all of its fingers lift.
             phase = .ignored
+            return finishScroll(.cancelled)
         }
         return []
     }
@@ -75,12 +80,20 @@ struct GestureEngine {
 
         let current = center
         switch phase {
-        case .oneFinger where passedTapSlop:
-            phase = .moving
-            lastTap = nil
+        case .oneFinger:
+            // Under the tap allowance, confirm a second sample moving in the
+            // same direction. A single shift as a finger settles can still tap.
+            let travel = Self.distance(current, previousCenter)
+            let previous = oldSteeringPoint ?? previousCenter
+            let progression = (previous.x - previousCenter.x) * (current.x - previous.x)
+                            + (previous.y - previousCenter.y) * (current.y - previous.y)
+            if travel > Self.tapAllowance || (!ending && travel > Self.motionThreshold && progression > 0) {
+                phase = .moving
+                lastTap = nil
+            }
         case .twoFingers:
             classifyTwoFingers(at: current, ending: ending)
-        case .rightTapEnding where passedTapSlop:
+        case .rightTapEnding where exceedsTapAllowance:
             phase = .ignored
         case .swiping:
             return recognizeSwipe(at: current)
@@ -96,7 +109,10 @@ struct GestureEngine {
             let dx = current.x - previousCenter.x
             let dy = current.y - previousCenter.y
             previousCenter = current
-            return dx == 0 && dy == 0 ? [] : [.scroll(dx: dx, dy: dy)]
+            guard dx != 0 || dy != 0 else { return [] }
+            let scrollPhase: ScrollPhase = scrollStarted ? .changed : .began
+            scrollStarted = true
+            return [.scroll(dx: dx, dy: dy, phase: scrollPhase)]
         case .pinching:
             return zoomSteps()
         default:
@@ -114,6 +130,7 @@ struct GestureEngine {
     mutating func end(_ ended: [Int: CGPoint], at time: TimeInterval) -> [InputAction] {
         guard ended.keys.contains(where: { contacts[$0] != nil }) else { return [] }
         var actions = move(ended, ending: true)
+        actions += finishScroll(.ended)
         let point = center
         for id in ended.keys { contacts.removeValue(forKey: id) }
         contactOrder.removeAll { ended[$0] != nil }
@@ -145,13 +162,20 @@ struct GestureEngine {
 
     mutating func cancel() -> [InputAction] {
         let active = !contacts.isEmpty
+        let scrollEnd = finishScroll(.cancelled)
         self = GestureEngine(supportsNavigationGestures: supportsNavigationGestures)
-        return active ? [.releaseAll] : []
+        return active ? scrollEnd + [.releaseAll] : []
     }
 
-    private var passedTapSlop: Bool {
+    private mutating func finishScroll(_ phase: ScrollPhase) -> [InputAction] {
+        guard scrollStarted else { return [] }
+        scrollStarted = false
+        return [.scroll(dx: 0, dy: 0, phase: phase)]
+    }
+
+    private var exceedsTapAllowance: Bool {
         contacts.contains { id, point in
-            origins[id].map { Self.distance(point, $0) > Self.slop } ?? false
+            origins[id].map { Self.distance(point, $0) > Self.tapAllowance } ?? false
         }
     }
 
@@ -168,27 +192,30 @@ struct GestureEngine {
     }
 
     private mutating func classifyTwoFingers(at current: CGPoint, ending: Bool) {
-        guard passedTapSlop else {
+        // A final sample on lift can differ from the last stationary position.
+        // Require the full tap allowance when that sample alone would start motion.
+        let threshold = ending ? Self.tapAllowance : Self.motionThreshold
+        if exceedsTapAllowance { rightTapEligible = false }
+        guard let first = contactOrder.first, let last = contactOrder.last,
+              let startA = origins[first], let startB = origins[last],
+              let pointA = contacts[first], let pointB = contacts[last] else { return }
+        let a = CGVector(dx: pointA.x - startA.x, dy: pointA.y - startA.y)
+        let b = CGVector(dx: pointB.x - startB.x, dy: pointB.y - startB.y)
+        let travelA = hypot(a.dx, a.dy), travelB = hypot(b.dx, b.dy)
+        guard max(travelA, travelB) > threshold else {
             pendingPinchSpan = nil
             return
         }
-        rightTapEligible = false
         guard supportsNavigationGestures else {
             phase = .scrolling
             return
         }
-
-        let motion = contacts.map { id, point in
-            let origin = origins[id] ?? point
-            return CGVector(dx: point.x - origin.x, dy: point.y - origin.y)
-        }
-        let a = motion[0], b = motion[1]
-        let bothMoved = min(hypot(a.dx, a.dy), hypot(b.dx, b.dy)) > 2
+        let bothMoved = min(travelA, travelB) > Self.motionThreshold
         let parallel = bothMoved && a.dx * b.dx + a.dy * b.dy > 0
         let translation = Self.distance(current, previousCenter)
         let distance = span
         let separation = abs(distance - zoomReference)
-        if !parallel && separation >= 10 && separation > 1.4 * translation {
+        if !parallel && separation >= Self.tapAllowance && separation > 1.4 * translation {
             // One sample from just one finger can also be the first half of
             // a parallel scroll. Allow an anchored pinch on continued motion.
             let continued = pendingPinchSpan.map { abs(distance - $0) >= 2 } ?? false
@@ -196,18 +223,21 @@ struct GestureEngine {
             else if pendingPinchSpan == nil { pendingPinchSpan = distance }
         } else {
             pendingPinchSpan = nil
-            if translation > Self.slop && (parallel || translation >= 0.7 * separation) { phase = .scrolling }
+            let scrollThreshold = bothMoved ? threshold : Self.tapAllowance
+            if translation > scrollThreshold && (parallel || translation >= 0.7 * separation) { phase = .scrolling }
         }
     }
 
     private mutating func zoomSteps() -> [InputAction] {
         let distance = span
         var actions: [InputAction] = []
-        while distance >= zoomReference * Self.zoomStep {
+        // Respond before an entire zoom level has been traversed. The trigger is
+        // larger than sqrt(zoomStep), leaving a dead band at each level boundary.
+        while distance >= zoomReference * Self.zoomTrigger {
             zoomReference *= Self.zoomStep
             actions.append(.gesture(.zoomIn))
         }
-        while distance <= zoomReference / Self.zoomStep {
+        while distance <= zoomReference / Self.zoomTrigger {
             zoomReference /= Self.zoomStep
             actions.append(.gesture(.zoomOut))
         }

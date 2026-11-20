@@ -74,8 +74,55 @@ enum ReceiverTests {
         precondition(ShortcutCatalog.select(id: id, from: shortcuts)?.name == "Name (with parentheses)")
         precondition(ShortcutCatalog.select(id: "Name (with parentheses)", from: shortcuts) == nil)
         precondition(ShortcutCatalog.select(id: "--help", from: shortcuts) == nil)
+        motionChecks()
         navigationChecks()
         print("Receiver input, navigation, media key, and shortcut catalog checks passed.")
+    }
+
+    static func motionChecks() {
+        var cursor = CGPoint(x: 25, y: 20)
+        var events = [CGEvent]()
+        let input = MacInput(readCursor: { cursor }, post: { events.append($0) }, now: { 0 })
+        for _ in 0..<8 { input.handle(.move(dx: 0.25, dy: -0.25)) }
+        precondition(events.last?.location == CGPoint(x: 27, y: 18))
+        precondition(events.reduce(0) { $0 + $1.getIntegerValueField(.mouseEventDeltaX) } == 2)
+        precondition(events.reduce(0) { $0 + $1.getIntegerValueField(.mouseEventDeltaY) } == -2)
+
+        input.releaseAll()
+        events.removeAll()
+        let start = cursor
+        input.handle(.scroll(dx: 0, dy: 0, phase: .began))
+        cursor = CGPoint(x: 100, y: 80)
+        for _ in 0..<8 { input.handle(.scroll(dx: 0.25, dy: -0.25, phase: .changed)) }
+        input.handle(.scroll(dx: 0, dy: 0, phase: .ended))
+        let wheel = events.compactMap(NSEvent.init(cgEvent:))
+        precondition(wheel.count == events.count && wheel.count == 4)
+        precondition(wheel.map(\.phase) == [.began, .changed, .changed, .ended])
+        precondition(wheel.allSatisfy { $0.hasPreciseScrollingDeltas && $0.momentumPhase.isEmpty })
+        precondition(wheel.reduce(0) { $0 + $1.scrollingDeltaX } == 2)
+        precondition(wheel.reduce(0) { $0 + $1.scrollingDeltaY } == -2)
+        precondition(events.allSatisfy { $0.location == start })
+
+        events.removeAll()
+        input.handle(.scroll(dx: 0, dy: 4, phase: .began))
+        input.handle(.scroll(dx: 0, dy: 1, phase: .ended))
+        let singleFrameScroll = events.compactMap(NSEvent.init(cgEvent:))
+        precondition(singleFrameScroll.map(\.phase) == [.began, .changed, .changed, .ended])
+        precondition(singleFrameScroll.map(\.scrollingDeltaY) == [0, 4, 1, 0])
+
+        events.removeAll()
+        input.handle(.scroll(dx: 0, dy: 0.4, phase: .began))
+        input.handle(.scroll(dx: 0, dy: 0, phase: .began))
+        input.handle(.move(dx: 1, dy: 0))
+        input.handle(.scroll(dx: 0, dy: 5, phase: .changed))
+        precondition(events.map(\.type) == [.scrollWheel, .scrollWheel, .scrollWheel, .scrollWheel, .mouseMoved])
+        precondition(events.prefix(4).compactMap { NSEvent(cgEvent: $0)?.phase } == [.began, .cancelled, .began, .cancelled])
+        events.removeAll()
+        input.handle(.scroll(dx: 0, dy: 0.4, phase: .began))
+        input.releaseAll()
+        input.releaseAll()
+        input.handle(.scroll(dx: 0, dy: 0, phase: .ended))
+        precondition(events.compactMap { NSEvent(cgEvent: $0)?.phase } == [.began, .cancelled])
     }
 
     static func navigationChecks() {

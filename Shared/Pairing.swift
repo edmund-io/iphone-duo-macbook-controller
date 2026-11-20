@@ -48,6 +48,7 @@ enum DuoNetwork {
         let tcp = NWProtocolTCP.Options()
         tcp.noDelay = true
         let parameters = NWParameters(tls: tls, tcp: tcp)
+        parameters.serviceClass = .responsiveData
         parameters.includePeerToPeer = false
         return parameters
     }

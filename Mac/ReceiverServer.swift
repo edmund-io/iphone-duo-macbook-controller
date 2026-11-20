@@ -104,7 +104,7 @@ final class ReceiverServer {
     private func accept(_ connection: NWConnection) {
         guard pending.count < 4 else { connection.cancel(); return }
         let id = UUID()
-        let channel = PeerChannel(connection)
+        let channel = PeerChannel(connection, coalesceReceivedMotion: true)
         pending[id] = channel
         channel.onReady = { [weak self, weak channel] in
             guard let self, let channel, pending.removeValue(forKey: id) != nil else { return }
