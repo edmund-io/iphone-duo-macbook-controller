@@ -26,6 +26,13 @@ private struct PadScreen: View {
         (try? JSONDecoder().decode([DeckButton].self, from: deckData)) ?? DeckButton.defaults
     }
 
+    private var connectionDescription: String {
+        guard connection.connected else { return "Connect to Mac" }
+        let mac = connection.pairedPeer ?? "Mac"
+        if let route = connection.activeRoute { return "Connected to \(mac) via \(route)" }
+        return "Connected to \(mac)"
+    }
+
     var body: some View {
         Group {
             if fullscreen {
@@ -88,16 +95,17 @@ private struct PadScreen: View {
                 .padding(.horizontal, 12)
                 .padding(.bottom, 6)
             }
-            .navigationTitle("Duo Pad")
+            .navigationTitle(connection.activeRoute.map { "Duo Pad · \($0)" } ?? "Duo Pad")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button {
                         sheet = .connection
                     } label: {
-                        Label(connection.connected ? "Connected" : "Connect", systemImage: connection.connected ? "link" : "laptopcomputer")
+                        Image(systemName: connection.connected ? "link" : "laptopcomputer")
                     }
-                    .accessibilityLabel(connection.connected ? "Connected to \(connection.pairedPeer ?? "Mac"). Connection settings" : "Connect to Mac")
+                    .accessibilityLabel("\(connectionDescription). Connection settings")
+                    .accessibilityIdentifier("Mac connection")
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
@@ -125,6 +133,8 @@ private struct PadScreen: View {
                         mode = mode == .trackpad ? .pencil : .trackpad
                     }
                     Button("Edit controls", systemImage: "slider.horizontal.3") { sheet = .editDeck }
+                    Button(connection.activeRoute.map { "Connected via \($0)" } ?? "Mac connection",
+                           systemImage: "link") { sheet = .connection }
                     Button("Exit Fullscreen", systemImage: "arrow.down.right.and.arrow.up.left") { fullscreen = false }
                 } label: {
                     Image(systemName: "ellipsis.circle").font(.title2).frame(width: 44, height: 44)
@@ -148,7 +158,7 @@ private struct PadScreen: View {
                     Image(systemName: "laptopcomputer").font(.largeTitle)
                     Text(connection.pairedPeer == nil ? "Connect to your Mac" : "Waiting for your Mac")
                         .font(.headline)
-                    Text(connection.pairedPeer == nil ? "Open Duo Receiver on the same Wi-Fi network." : connection.status)
+                    Text(connection.pairedPeer == nil ? "Open Duo Receiver, then connect by USB-C or join the same Wi-Fi network." : connection.status)
                         .foregroundStyle(.secondary)
                     Button(connection.pairedPeer == nil ? "Choose Mac" : "Connection settings") { sheet = .connection }
                         .buttonStyle(.bordered)
@@ -157,11 +167,13 @@ private struct PadScreen: View {
                 .padding()
             } else if mode == .pencil && !Self.pencilOSAvailable {
                 ContentUnavailableView("Pencil needs iOS 27.2", systemImage: "applepencil", description: Text("Update the Duo to use a USB-C Apple Pencil."))
-            } else {
+            } else if let sessionID = connection.inputSessionID {
                 TouchSurface(mode: mode, enabled: scene == .active && sheet == nil, aspectRatio: connection.aspectRatio,
                              haptics: haptics, supportsNavigationGestures: connection.supportsNavigationGestures) {
+                    guard connection.inputSessionID == sessionID else { return }
                     connection.send(.input($0))
                 }
+                .id(sessionID)
                 .id(cancelGeneration)
                 .clipShape(RoundedRectangle(cornerRadius: fullscreen ? 0 : 16))
                 if mode == .pencil && !fullscreen {
@@ -250,6 +262,9 @@ private struct ConnectionSettings: View {
         Form {
             Section("Connection") {
                 Text(connection.status)
+                if let route = connection.activeRoute {
+                    LabeledContent("Active connection", value: route)
+                }
                 if let paired = connection.pairedPeer {
                     LabeledContent("Saved Mac", value: paired)
                     Button("Forget this Mac", role: .destructive) { connection.forget() }
@@ -258,7 +273,7 @@ private struct ConnectionSettings: View {
             if connection.pairedPeer == nil {
                 Section("Nearby Macs") {
                     if connection.peers.isEmpty {
-                        Text("Open Duo Receiver on your Mac, connect both devices to the same Wi-Fi, and allow Local Network access.")
+                        Text("Allow Local Network access and open Duo Receiver on your Mac. Use a USB-C data cable or join the same Wi-Fi network on both devices.")
                             .foregroundStyle(.secondary)
                     } else {
                         Picker("Mac", selection: $peer) {

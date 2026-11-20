@@ -1,6 +1,6 @@
 # iPhone Duo Trackpad
 
-Use an iPhone Duo as a wireless trackpad, a customizable control deck, or an Apple Pencil drawing surface for your Mac. **DuoPad** runs on the phone. **DuoReceiver** lives in the Mac menu bar. Both apps use the same local Wi-Fi network.
+Use an iPhone Duo as a trackpad, a customizable control deck, or an Apple Pencil drawing surface for your Mac. **DuoPad** runs on the phone. **DuoReceiver** lives in the Mac menu bar. Connect with a USB-C data cable at your desk or use the same local Wi-Fi network when untethered.
 
 ## Privacy and security
 
@@ -20,10 +20,16 @@ You need Xcode 27.2 or later, a Mac running macOS 26 or later for the receiver, 
 
 2. In Xcode, select **DuoReceiver → My Mac** and press **⌘R**. Look for the mouse icon in the menu bar. Choose **Allow Accessibility…** and enable DuoReceiver in **System Settings → Privacy & Security → Accessibility** so it can send pointer, keyboard, and media events. Allow Local Network access when prompted.
 3. Connect and unlock the Duo, trust the Mac, and enable **Settings → Privacy & Security → Developer Mode**. Follow the phone’s restart and confirmation prompts. In Xcode, choose your Apple development team under the targets’ **Signing & Capabilities**. If Xcode requests a unique bundle ID, change it on the affected target.
-4. Select **DuoPad → your iPhone Duo** and press **⌘R**. Allow Local Network access on the phone. After installation you can launch the apps directly. The cable is only needed for initial deployment if wireless development is unavailable.
-5. Put both devices on the same Wi-Fi. In the Mac receiver menu, choose **Copy key** or **Show pairing key**. On the Duo, tap **Choose Mac**, select the receiver, and paste or type the full key. Tap **Pair with Mac**, then **Done**. Universal Clipboard works if enabled on both devices.
+4. Select **DuoPad → your iPhone Duo** and press **⌘R**. Allow Local Network access on the phone. After installation you can launch both apps directly.
+5. Connect the Duo to the Mac with a USB-C data cable or join the same Wi-Fi network on both devices. In the Mac receiver menu, choose **Copy key** or **Show pairing key**. On the Duo, tap **Choose Mac**, select the receiver, and paste or type the full key. Tap **Pair with Mac**, then **Done**. Universal Clipboard works if enabled on both devices.
 
 The Duo reconnects when you reopen the app and the saved Mac is available. **Forget this Mac** clears the phone’s pairing. **Forget pairing** on the receiver disconnects the session and generates a new random key.
+
+### Switching between USB-C and Wi-Fi
+
+DuoPad prefers the cable whenever it can reach the paired receiver over a wired interface. You can leave Wi-Fi on. Unplug the cable to reconnect over shared Wi-Fi. Plug it back in to return to USB-C with the same pairing. Changing connections ends an active drag or Pencil stroke. Lift and touch down again to continue.
+
+Look beside **Duo Pad** in the title bar for **USB‑C** or **Wi‑Fi**. You can also see the active route in connection settings or the fullscreen **…** menu. **USB‑C** identifies the phone’s wired network interface, which can also be a USB Ethernet adapter.
 
 ## Use it
 
@@ -54,7 +60,8 @@ Open **Options → Gesture guide** for the gestures on the Duo. **Haptic feedbac
 
 ## Troubleshooting
 
-- **Mac missing from the list.** Launch the receiver and check Local Network permission on both devices. Guest Wi-Fi, client isolation, VPNs, and firewalls can block Bonjour discovery or the subsequent connection. Try a shared private network.
+- **Mac missing from the list.** Launch the receiver and check Local Network permission on both devices. Guest Wi-Fi, client isolation, VPNs, and firewalls can block Bonjour discovery or the subsequent connection. Try the cable or a shared private network.
+- **Still seeing Wi‑Fi while plugged in.** Use a data-capable cable, unlock the Duo, and trust the Mac when prompted. Check that Xcode can see the connected Duo. A charge-only cable supplies power without a network interface. DuoPad keeps using Wi-Fi if the receiver is unreachable over the cable. The direct cable connection was verified on a trusted, Xcode-paired Duo and MacBook without a helper or Personal Hotspot.
 - **Pairing fails after a reset or rename.** Use **Forget this Mac** on the phone, select the currently advertised Mac, and enter the current key. Rebuilding with a different bundle ID also changes which Keychain item the app uses.
 - **Connected, but the cursor stays still.** Enable Accessibility for the running copy of DuoReceiver. If the list omits it, choose **Show app in Finder** in the receiver menu and drag the selected app into the Accessibility list. Reopen it after changing permission if needed. Use the same signed build location for subsequent launches.
 - **Workspace gestures have no effect.** Update both apps to version 0.2 or later. In **System Settings → Keyboard → Keyboard Shortcuts → Mission Control**, enable the standard Control–Left/Right shortcuts for moving between Spaces and Control–Up/Down for Mission Control and Application windows. Switching Spaces requires an adjacent desktop or fullscreen app. An older receiver still supports the original trackpad controls and existing pairing. [Mac Spaces guide](https://support.apple.com/guide/mac-help/work-in-multiple-spaces-mh14112/mac)
@@ -76,7 +83,7 @@ The checks cover finger handoff, gesture recognition, aspect-fit drawing coordin
 
 | Verification | Result |
 | --- | --- |
-| Xcode 27.2 builds | Version 0.3 built for macOS, the physical iOS 27.2 Duo, and the iOS 27.2 Duo simulator. |
+| Xcode 27.2 builds | Version 0.4 built for macOS, the physical iOS 27.2 Duo, and the iOS simulator. |
 | Automated input and TLS checks | Passed on macOS. |
 | Bonjour and pairing | Two processes discovered and paired, rejected a wrong key, and restored the Keychain pairing after relaunch. A disconnect during a drag produced one release. On reconnect to a receiver using the original handshake, the updated phone client continued sending ordinary clicks and withheld navigation actions. |
 | Text selection in TextEdit | Repeated overlapping finger contacts selected the same 122 characters across four lines with either finger lifting first. The production gesture recognizer and receiver produced one mouse-down and one final mouse-up per selection. |
@@ -88,9 +95,12 @@ The checks cover finger handoff, gesture recognition, aspect-fit drawing coordin
 | Media | The event tests cover all six media keys. In the authorized test host, two system Play / pause events paused and resumed a dedicated silent player. macOS identified the test player as the active destination before both presses. |
 | Duo simulator input | On iOS 27.2, the paired app sent single, double and two-finger secondary clicks, a complete drag, a media command and a selected shortcut to a test receiver. Relaunch restored the pairing and deck. Fingers produced no input in Pencil mode. |
 | Duo simulator layout | In fullscreen, the pad occupied the full 951-point width of the unfolded display. The menu stayed accessible with an empty deck and stayed fixed while an overflowing row scrolled. Rotation retained the bottom row. On the folded display, fullscreen retained its menu and the normal layout opened the Controls sheet. Relaunch restored fullscreen and pairing. |
-| Physical Duo | DuoPad 0.3 (build 3) installed and launched on the iOS 27.2 phone. Haptic feel and strokes with a physical USB-C Apple Pencil await hands-on confirmation. |
+| Physical Duo | DuoPad 0.4 (build 4) installed and launched on the iOS 27.2 phone. The running Mac receiver showed an established connection on the direct USB interface with Wi-Fi enabled. Haptic feel and strokes with a physical USB-C Apple Pencil await hands-on confirmation. |
 | Input response over Wi-Fi | A test on the physical Duo replayed the same slow movements in versions 0.2 and 0.3. Median time from movement onset until the Mac generated its first input event and acknowledged it back to the phone fell from 76.8 to 35.0 ms for the pointer, 77.7 to 35.0 ms for scrolling, and 119.2 to 77.5 ms for pinch zoom. Each median covers 12 trials at 120 scripted samples per second. Screen rendering and physical finger motion are outside this measurement. |
 | Wi-Fi jitter | Both versions saw occasional gaps close to 100 ms between updates. Version 0.3 combines compatible cursor or scroll samples that arrive together after a gap and preserves their total distance. Drag and Pencil samples keep their individual positions. |
+| USB-C and Wi-Fi cadence | On the same physical Duo and MacBook, a 120 Hz test stream over two direct USB interfaces delivered 2,400 updates with a maximum gap of 12.8 ms. Over router Wi-Fi, TCP and UDP both paused on the same 19 updates in ten seconds. These figures measure arrival at the Mac. |
+| Automatic route selection | With USB and Wi-Fi both available, the physical Duo chose USB. An isolated receiver withdrew and restored its wired service while the cable stayed plugged in. The phone switched from Wi-Fi to USB, back to Wi-Fi, then back to USB using the same pairing. Each handoff released one held drag. Two unreachable wired routes at startup delayed Wi-Fi by 4.1 seconds. When Wi-Fi was already active, probing those routes kept the current drag and controls working. |
+| Route display | Simulator UI checks with both route values verified the title, the accessible connection button, connection settings, and the fullscreen menu. |
 
 ### Hardware checks
 
@@ -100,3 +110,4 @@ The checks cover finger handoff, gesture recognition, aspect-fit drawing coordin
 4. Open and close the Duo and rotate it. In fullscreen, try the trailing menu with an empty deck, then with enough buttons to scroll. Relaunch and check the fullscreen setting and deck order. Check fingertip rings in both appearances and with Reduce Motion enabled.
 5. Draw two separate curves in Preview with the USB-C Pencil. Verify the curves remain separate after lifting and that their proportions match your hand movements.
 6. Feel the click and drag haptics, use **Play / pause** on a media clip, and run a saved Mac Shortcut from the deck.
+7. Leave Wi-Fi enabled and plug the Duo into the Mac with a data cable. Check for **USB‑C**, unplug and check for **Wi‑Fi**, then reconnect the cable. Start a new drag after each change.

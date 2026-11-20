@@ -6,6 +6,8 @@ final class PeerChannel {
     var onReady: () -> Void = {}
     var onMessage: (WireMessage) -> Void = { _ in }
     var onClose: (String?) -> Void = { _ in }
+    var onRouteChange: (String?) -> Void = { _ in }
+    private(set) var routeLabel: String?
 
     private let connection: NWConnection
     private let encoder = JSONEncoder()
@@ -34,11 +36,13 @@ final class PeerChannel {
 
     func start() {
         lastReceived = ProcessInfo.processInfo.systemUptime
+        connection.pathUpdateHandler = { [weak self] path in self?.updateRoute(path) }
         connection.stateUpdateHandler = { [weak self] state in
             guard let self, !closed else { return }
             switch state {
             case .ready:
                 ready = true
+                updateRoute(connection.currentPath)
                 lastReceived = ProcessInfo.processInfo.systemUptime
                 receive()
                 onReady()
@@ -63,6 +67,29 @@ final class PeerChannel {
         watchdog = timer
         timer.resume()
         connection.start(queue: .main)
+    }
+
+    private func updateRoute(_ path: NWPath?) {
+        guard !closed else { return }
+        let label = Self.routeLabel(for: path)
+        guard label != routeLabel else { return }
+        routeLabel = label
+        onRouteChange(label)
+    }
+
+    static func routeLabel(for path: NWPath?) -> String? {
+        guard let path, path.status == .satisfied else { return nil }
+        // A scoped local address identifies the interface carrying this socket.
+        // availableInterfaces can include other routes to the same Mac.
+        switch path.localEndpoint?.interface?.type {
+        case .wiredEthernet: return "USB‑C"
+        case .wifi: return "Wi‑Fi"
+        case .none:
+            if path.usesInterfaceType(.wiredEthernet) { return "USB‑C" }
+            if path.usesInterfaceType(.wifi) { return "Wi‑Fi" }
+            return "Network"
+        default: return "Network"
+        }
     }
 
     func send(_ message: WireMessage) {
@@ -198,6 +225,7 @@ final class PeerChannel {
         tailWork = nil
         watchdog?.cancel()
         watchdog = nil
+        connection.pathUpdateHandler = nil
         connection.stateUpdateHandler = nil
         connection.cancel()
         onClose(reason)

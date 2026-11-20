@@ -101,7 +101,7 @@ final class ReceiverServer {
         DispatchQueue.main.asyncAfter(deadline: .now() + 3, execute: item)
     }
 
-    private func accept(_ connection: NWConnection) {
+    func accept(_ connection: NWConnection) {
         guard pending.count < 4 else { connection.cancel(); return }
         let id = UUID()
         let channel = PeerChannel(connection, coalesceReceivedMotion: true)

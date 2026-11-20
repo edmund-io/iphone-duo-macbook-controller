@@ -7,6 +7,7 @@ enum TransportTests {
     static func main() throws {
         try checkWireCompatibility()
         checkReceivedBursts()
+        try checkSessionHandoff()
         let key = try DuoNetwork.newKey()
         precondition(DuoNetwork.decodeKey(DuoNetwork.displayKey(key)) == key)
         precondition(DuoNetwork.decodeKey("1234") == nil)
@@ -124,7 +125,78 @@ enum TransportTests {
         silent.cancel()
         listener.cancel()
         accepted.forEach { $0.close() }
-        print("Transport passed: wire compatibility, authenticated TLS, ordered input bursts, idle flush, disconnect, wrong key, reconnect, silent-peer timeout.")
+        print("Transport passed: scoped Bonjour routes, authenticated handoff, wire compatibility, ordered input, reconnect, and timeout.")
+    }
+
+    static func checkSessionHandoff() throws {
+        let key = try DuoNetwork.newKey()
+        let server = ReceiverServer()
+        var held = false
+        var releases = 0
+        var inputs: [WireMessage] = []
+        server.onConnectionChange = { connected in
+            if held {
+                releases += 1
+                held = false
+            }
+            if connected { server.send(.welcome(aspectRatio: 1.6, supportsNavigationGestures: true)) }
+        }
+        server.onMessage = { message in
+            if message == .input(.dragBegin) { held = true }
+            inputs.append(message)
+        }
+
+        let listener = try NWListener(using: DuoNetwork.parameters(key: key))
+        listener.newConnectionHandler = server.accept
+        var listening = false
+        listener.stateUpdateHandler = { if case .ready = $0 { listening = true } }
+        listener.start(queue: .main)
+        wait("handoff listener") { listening }
+        let endpoint = NWEndpoint.hostPort(host: "127.0.0.1", port: listener.port!)
+        func makePeer(key: Data) -> PeerChannel {
+            PeerChannel(NWConnection(to: endpoint, using: DuoNetwork.parameters(key: key)))
+        }
+        let socket = NWConnection(to: endpoint, using: DuoNetwork.parameters(key: key))
+        let original = PeerChannel(socket)
+        var retired = false
+        original.onMessage = { [weak original] in
+            if case .welcome = $0 { original?.send(.input(.dragBegin)) }
+        }
+        original.onClose = { _ in retired = true }
+        original.start()
+        wait("drag on original connection") { held }
+        precondition(original.routeLabel != nil)
+        // Network.framework supplies real interface objects. Exercise route construction using
+        // the test's loopback interface without advertising a Bonjour service on the user's LAN.
+        guard let loopback = socket.currentPath?.availableInterfaces.first(where: { $0.type == .loopback }) else {
+            preconditionFailure("Expected a loopback interface for the localhost session")
+        }
+        let service = NWEndpoint.service(name: "Test Mac", type: DuoNetwork.serviceType, domain: "local.", interface: nil)
+        let route = ConnectionRoute(endpoint: service, interface: loopback)
+        let scoped = route.connection(key: key)
+        precondition(scoped.endpoint.interface == loopback && scoped.parameters.requiredInterface == loopback)
+
+        let rejected = makePeer(key: try DuoNetwork.newKey())
+        var rejectedClosed = false
+        rejected.onClose = { _ in rejectedClosed = true }
+        rejected.start()
+        wait("reject invalid replacement") { rejectedClosed }
+        precondition(held && !retired && releases == 0)
+
+        let replacement = makePeer(key: key)
+        replacement.onMessage = { [weak replacement] in
+            if case .welcome = $0 { replacement?.send(.input(.click(count: 1))) }
+        }
+        replacement.start()
+        wait("authenticated handoff") { retired && inputs.last == .input(.click(count: 1)) }
+        original.send(.input(.dragEnd))
+        replacement.send(.input(.rightClick))
+        wait("input from replacement") { inputs.last == .input(.rightClick) }
+        precondition(inputs == [.input(.dragBegin), .input(.click(count: 1)), .input(.rightClick)])
+        precondition(releases == 1 && !held)
+        replacement.close()
+        listener.cancel()
+        server.stop()
     }
 
     static func checkWireCompatibility() throws {
