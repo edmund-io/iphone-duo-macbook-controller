@@ -20,67 +20,26 @@ private struct PadScreen: View {
     @State private var cancelGeneration = 0
     @AppStorage("hapticsEnabled") private var haptics = true
     @AppStorage("deckButtons") private var deckData = Data()
+    @AppStorage("fullscreen") private var fullscreen = false
 
     private var buttons: [DeckButton] {
         (try? JSONDecoder().decode([DeckButton].self, from: deckData)) ?? DeckButton.defaults
     }
 
     var body: some View {
-        NavigationStack {
-            GeometryReader { proxy in
-                // A short landscape window still needs its full height and width for the pad.
-                let wide = proxy.size.width >= 600 && proxy.size.height >= 500
-                VStack(spacing: 12) {
-                    HStack(spacing: 12) {
-                        Picker("Input mode", selection: $mode) {
-                            Text("Trackpad").tag(PadMode.trackpad)
-                            Text("Pencil").tag(PadMode.pencil)
-                        }
-                        .pickerStyle(.segmented)
-                        .frame(maxWidth: wide ? 360 : .infinity)
-                        Spacer(minLength: 0)
-                        if !wide {
-                            Button("Controls", systemImage: "square.grid.2x2") { sheet = .controls }
-                        }
+        Group {
+            if fullscreen {
+                surface
+                    .ignoresSafeArea(.container, edges: [.top, .horizontal])
+                    .safeAreaInset(edge: .bottom, spacing: 4) {
+                        dock.padding(.horizontal, 4)
                     }
-                    HStack(alignment: .top, spacing: 16) {
-                        surface
-                        if wide {
-                            VStack(alignment: .leading, spacing: 8) {
-                                HStack {
-                                    Text("Controls").font(.headline)
-                                    Spacer()
-                                    Button("Edit") { sheet = .editDeck }
-                                }
-                                DeckGrid(buttons: buttons, connection: connection, haptics: haptics)
-                            }
-                            .frame(width: min(250, proxy.size.width * 0.32))
-                        }
-                    }
-                }
-                .padding(.horizontal, 16)
-                .padding(.bottom, 10)
-            }
-            .navigationTitle("Duo Pad")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button {
-                        sheet = .connection
-                    } label: {
-                        Label(connection.connected ? "Connected" : "Connect", systemImage: connection.connected ? "link" : "laptopcomputer")
-                    }
-                    .accessibilityLabel(connection.connected ? "Connected to \(connection.pairedPeer ?? "Mac"). Connection settings" : "Connect to Mac")
-                }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Menu {
-                        Button("Gesture guide", systemImage: "hand.draw") { sheet = .guide }
-                        Toggle("Haptic feedback", systemImage: "waveform", isOn: $haptics)
-                    } label: { Image(systemName: "ellipsis.circle") }
-                    .accessibilityLabel("Options")
-                }
+                    .toolbarVisibility(.hidden, for: .navigationBar, .statusBar)
+            } else {
+                standardLayout
             }
         }
+        .persistentSystemOverlays(fullscreen && sheet == nil ? .hidden : .automatic)
         .onChange(of: scene, initial: true) { _, new in
             if new == .active {
                 connection.start()
@@ -106,9 +65,84 @@ private struct PadScreen: View {
         .connectionNotice(connection, visible: sheet == nil)
     }
 
+    private var standardLayout: some View {
+        NavigationStack {
+            GeometryReader { proxy in
+                let wide = proxy.size.width >= 600 && proxy.size.height >= 500
+                VStack(spacing: 10) {
+                    HStack(spacing: 12) {
+                        Picker("Input mode", selection: $mode) {
+                            Text("Trackpad").tag(PadMode.trackpad)
+                            Text("Pencil").tag(PadMode.pencil)
+                        }
+                        .pickerStyle(.segmented)
+                        .frame(maxWidth: wide ? 360 : .infinity)
+                        Spacer(minLength: 0)
+                        if !wide {
+                            Button("Controls", systemImage: "square.grid.2x2") { sheet = .controls }
+                        }
+                    }
+                    surface
+                    if wide { dock }
+                }
+                .padding(.horizontal, 12)
+                .padding(.bottom, 6)
+            }
+            .navigationTitle("Duo Pad")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button {
+                        sheet = .connection
+                    } label: {
+                        Label(connection.connected ? "Connected" : "Connect", systemImage: connection.connected ? "link" : "laptopcomputer")
+                    }
+                    .accessibilityLabel(connection.connected ? "Connected to \(connection.pairedPeer ?? "Mac"). Connection settings" : "Connect to Mac")
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Menu {
+                        Button("Enter Fullscreen", systemImage: "arrow.up.left.and.arrow.down.right") { fullscreen = true }
+                        Button("Gesture guide", systemImage: "hand.draw") { sheet = .guide }
+                        Toggle("Haptic feedback", systemImage: "waveform", isOn: $haptics)
+                    } label: { Image(systemName: "ellipsis.circle") }
+                    .accessibilityLabel("Options")
+                }
+            }
+        }
+    }
+
+    private var dock: some View {
+        HStack(spacing: 6) {
+            if buttons.isEmpty {
+                Spacer(minLength: 0)
+            } else {
+                DeckControls(buttons: buttons, connection: connection, haptics: haptics, inRow: true)
+            }
+            if fullscreen {
+                Menu {
+                    Button(mode == .trackpad ? "Switch to Pencil" : "Switch to Trackpad",
+                           systemImage: mode == .trackpad ? "applepencil" : "hand.point.up.left") {
+                        mode = mode == .trackpad ? .pencil : .trackpad
+                    }
+                    Button("Edit controls", systemImage: "slider.horizontal.3") { sheet = .editDeck }
+                    Button("Exit Fullscreen", systemImage: "arrow.down.right.and.arrow.up.left") { fullscreen = false }
+                } label: {
+                    Image(systemName: "ellipsis.circle").font(.title2).frame(width: 44, height: 44)
+                }
+                .accessibilityLabel("Fullscreen options")
+            } else {
+                Button { sheet = .editDeck } label: {
+                    Image(systemName: "slider.horizontal.3").frame(width: 44, height: 44)
+                }
+                .accessibilityLabel("Edit controls")
+            }
+        }
+        .frame(maxWidth: .infinity)
+    }
+
     @ViewBuilder private var surface: some View {
         ZStack {
-            RoundedRectangle(cornerRadius: 16).fill(Color(uiColor: .secondarySystemBackground))
+            RoundedRectangle(cornerRadius: fullscreen ? 0 : 16).fill(Color(uiColor: .secondarySystemBackground))
             if !connection.connected {
                 VStack(spacing: 8) {
                     Image(systemName: "laptopcomputer").font(.largeTitle)
@@ -124,12 +158,13 @@ private struct PadScreen: View {
             } else if mode == .pencil && !Self.pencilOSAvailable {
                 ContentUnavailableView("Pencil needs iOS 27.2", systemImage: "applepencil", description: Text("Update the Duo to use a USB-C Apple Pencil."))
             } else {
-                TouchSurface(mode: mode, enabled: scene == .active && sheet == nil, aspectRatio: connection.aspectRatio, haptics: haptics) {
+                TouchSurface(mode: mode, enabled: scene == .active && sheet == nil, aspectRatio: connection.aspectRatio,
+                             haptics: haptics, supportsNavigationGestures: connection.supportsNavigationGestures) {
                     connection.send(.input($0))
                 }
                 .id(cancelGeneration)
-                .clipShape(RoundedRectangle(cornerRadius: 16))
-                if mode == .pencil {
+                .clipShape(RoundedRectangle(cornerRadius: fullscreen ? 0 : 16))
+                if mode == .pencil && !fullscreen {
                     VStack {
                         Spacer()
                         Text("Draw inside the frame with Apple Pencil")
@@ -161,7 +196,12 @@ private struct PadScreen: View {
                     LabeledContent("Click / double-click", value: "Tap once / twice")
                     LabeledContent("Right-click", value: "Tap with two fingers")
                     LabeledContent("Scroll", value: "Slide two fingers")
-                    LabeledContent("Drag", value: "Hold, move, then lift")
+                    LabeledContent("Drag and drop", value: "Hold for the haptic, move, then lift the last finger")
+                    LabeledContent("Continue a drag", value: "Add another finger to steer. Keep one finger down as you replace the other.")
+                    LabeledContent("Zoom in / out", value: "Spread / pinch two fingers in Safari, Chrome, or Preview")
+                    LabeledContent("Next / previous Space", value: "Swipe three fingers left / right")
+                    LabeledContent("Mission Control / App Exposé", value: "Swipe three fingers up / down")
+                    LabeledContent("Browser Back / Forward", value: "Swipe four fingers right / left in Safari or Chrome")
                 }
                 Section("Pencil") {
                     Text("Open the Duo flat and connect a USB-C Apple Pencil. Focus a drawing app on your Mac and select its brush. Each point in the frame maps to the same point on the Mac display.")
@@ -170,7 +210,7 @@ private struct PadScreen: View {
             .navigationTitle("Gesture guide")
             .navigationBarTitleDisplayMode(.inline)
         case .controls:
-            DeckGrid(buttons: buttons, connection: connection, haptics: haptics)
+            DeckControls(buttons: buttons, connection: connection, haptics: haptics, inRow: false)
                 .padding()
                 .navigationTitle("Controls")
                 .navigationBarTitleDisplayMode(.inline)

@@ -32,7 +32,7 @@ final class ReceiverModel: ObservableObject {
         ) { [weak self] _ in
             guard let self else { return }
             self.input.updateDisplays()
-            if self.connected { self.server.send(.welcome(aspectRatio: self.input.displayAspectRatio)) }
+            if self.connected { self.sendWelcome() }
         }
         server.start()
         pairingKey = server.pairingKey
@@ -86,9 +86,13 @@ final class ReceiverModel: ObservableObject {
         connected = isConnected
         if isConnected {
             refreshPermission()
-            server.send(.welcome(aspectRatio: input.displayAspectRatio))
+            sendWelcome()
             _ = canPost()
         }
+    }
+
+    private func sendWelcome() {
+        server.send(.welcome(aspectRatio: input.displayAspectRatio, supportsNavigationGestures: true))
     }
 
     private func receive(_ message: WireMessage) {

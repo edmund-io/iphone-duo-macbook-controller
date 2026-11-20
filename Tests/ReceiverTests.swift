@@ -1,4 +1,5 @@
 import AppKit
+import Carbon.HIToolbox
 import CoreGraphics
 
 @main
@@ -73,6 +74,74 @@ enum ReceiverTests {
         precondition(ShortcutCatalog.select(id: id, from: shortcuts)?.name == "Name (with parentheses)")
         precondition(ShortcutCatalog.select(id: "Name (with parentheses)", from: shortcuts) == nil)
         precondition(ShortcutCatalog.select(id: "--help", from: shortcuts) == nil)
-        print("Receiver input, media key, and shortcut catalog checks passed.")
+        navigationChecks()
+        print("Receiver input, navigation, media key, and shortcut catalog checks passed.")
+    }
+
+    static func navigationChecks() {
+        var system = [CGEvent]()
+        var app = [CGEvent]()
+        var bundle = "com.apple.TextEdit"
+        let pid: pid_t = 4242
+        let input = MacInput(readCursor: { .zero }, post: { system.append($0) },
+                             frontApp: { (bundle, pid) }, postToApp: { event, recipient in
+                                 precondition(recipient == pid)
+                                 app.append(event)
+                             })
+        for (gesture, code) in [(NavigationGesture.spaceLeft, kVK_LeftArrow), (.spaceRight, kVK_RightArrow),
+                                (.missionControl, kVK_UpArrow), (.appExpose, kVK_DownArrow)] {
+            system.removeAll()
+            input.handle(.gesture(gesture))
+            precondition(system.map(\.type) == [.keyDown, .keyUp])
+            precondition(system.allSatisfy {
+                $0.flags == [.maskControl, .maskSecondaryFn, .maskNumericPad] && $0.getIntegerValueField(.keyboardEventKeycode) == code
+            })
+        }
+        system.removeAll()
+        let appGestures: [(NavigationGesture, UnicodeScalar)] = [(.back, "["), (.forward, "]"), (.zoomIn, "+"), (.zoomOut, "-")]
+        let layout = TISCopyCurrentKeyboardLayoutInputSource().takeRetainedValue()
+        for id in ["com.apple.TextEdit", "com.apple.Preview", "com.apple.Safari", "com.google.Chrome"] {
+            bundle = id
+            for (gesture, character) in appGestures {
+                app.removeAll()
+                input.handle(.gesture(gesture))
+                let browser = id == "com.apple.Safari" || id == "com.google.Chrome"
+                let previewZoom = id == "com.apple.Preview" && (gesture == .zoomIn || gesture == .zoomOut)
+                if (browser || previewZoom), let key = MacInput.commandKey(character, layout: layout) {
+                    let keys = app.filter { $0.type != .flagsChanged }
+                    precondition(keys.map(\.type) == [.keyDown, .keyUp])
+                    precondition(keys.allSatisfy { $0.flags == key.flags && $0.getIntegerValueField(.keyboardEventKeycode) == key.code })
+                    let modifiers = app.filter { $0.type == .flagsChanged }
+                    precondition(modifiers.count >= 2 && modifiers.count.isMultiple(of: 2))
+                    let half = modifiers.count / 2
+                    precondition(modifiers[half - 1].flags == key.flags && modifiers.last?.flags.isEmpty == true)
+                    let codes = modifiers.map { $0.getIntegerValueField(.keyboardEventKeycode) }
+                    precondition(codes.prefix(half).elementsEqual(codes.suffix(half).reversed()))
+                } else { precondition(app.isEmpty) }
+                precondition(system.isEmpty)
+            }
+        }
+        for hold in [InputAction.dragBegin, .pencilDown(x: 0.5, y: 0.5)] {
+            input.handle(hold)
+            system.removeAll()
+            app.removeAll()
+            for gesture in NavigationGesture.allCases { input.handle(.gesture(gesture)) }
+            precondition(system.isEmpty && app.isEmpty)
+            input.handle(.releaseAll)
+            precondition(system.map(\.type) == [.leftMouseUp])
+        }
+
+        // These installed layouts can be inspected without changing the user's input source.
+        func key(_ character: UnicodeScalar, _ id: String) -> (code: CGKeyCode, flags: CGEventFlags) {
+            let query = [kTISPropertyInputSourceID!: id] as CFDictionary
+            let layouts = TISCreateInputSourceList(query, true).takeRetainedValue() as! [TISInputSource]
+            return MacInput.commandKey(character, layout: layouts[0])!
+        }
+        let usBracket = key("[", "com.apple.keylayout.US")
+        precondition(usBracket.code == kVK_ANSI_LeftBracket && usBracket.flags == .maskCommand)
+        let usZoom = key("+", "com.apple.keylayout.US")
+        precondition(usZoom.code == kVK_ANSI_Equal && usZoom.flags == .maskCommand)
+        let germanBracket = key("[", "com.apple.keylayout.German")
+        precondition(germanBracket.code == kVK_ANSI_5 && germanBracket.flags == [.maskCommand, .maskAlternate])
     }
 }

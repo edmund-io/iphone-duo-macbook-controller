@@ -14,7 +14,7 @@ You need Xcode 27.2 or later, a Mac running macOS 26 or later for the receiver, 
    open DuoTrackpad.xcodeproj
    ```
 
-2. In Xcode, select **DuoReceiver → My Mac** and press **⌘R**. Look for the mouse icon in the menu bar. Choose **Allow Accessibility…** and enable DuoReceiver in **System Settings → Privacy & Security → Accessibility** so it can send pointer and media events. Allow Local Network access when prompted.
+2. In Xcode, select **DuoReceiver → My Mac** and press **⌘R**. Look for the mouse icon in the menu bar. Choose **Allow Accessibility…** and enable DuoReceiver in **System Settings → Privacy & Security → Accessibility** so it can send pointer, keyboard, and media events. Allow Local Network access when prompted.
 3. Connect and unlock the Duo, trust the Mac, and enable **Settings → Privacy & Security → Developer Mode**. Follow the phone’s restart and confirmation prompts. In Xcode, choose your Apple development team under the targets’ **Signing & Capabilities**. If Xcode requests a unique bundle ID, change it on the affected target.
 4. Select **DuoPad → your iPhone Duo** and press **⌘R**. Allow Local Network access on the phone. After installation you can launch the apps directly. The cable is only needed for initial deployment if wireless development is unavailable.
 5. Put both devices on the same Wi-Fi. In the Mac receiver menu, choose **Copy key** or **Show pairing key**. On the Duo, tap **Choose Mac**, select the receiver, and paste or type the full key. Tap **Pair with Mac**, then **Done**. Universal Clipboard works if enabled on both devices.
@@ -29,11 +29,20 @@ The Mac generates a random key. The apps use it to authenticate an encrypted TLS
 | Tap once or twice | Click or double-click |
 | Tap with two fingers | Secondary click |
 | Slide two fingers | Scroll vertically or horizontally |
-| Hold one finger still until the haptic, slide, then lift | Pick up, drag, and drop |
+| Hold one finger still until the haptic, then slide | Start a drag or text selection |
+| During a drag, place another finger anywhere on the pad and move it | Continue from the current pointer position. Lift or reposition the first finger, and lift the last finger to drop |
+| Swipe left / right with three fingers | Switch to the Space on the right / left |
+| Swipe up / down with three fingers | Open Mission Control / App Exposé |
+| Swipe right / left with four fingers | Go back / forward in Safari or Chrome |
+| Pinch apart / together with two fingers | Zoom in / out in steps in Safari, Chrome, or Preview |
 
-Open **Options → Gesture guide** for the same gestures on the Duo. **Haptic feedback** can be toggled there. Folding, switching modes, backgrounding, or losing the connection ends held input. A silent network loss is detected after about four seconds.
+For a long text selection, place your second finger before lifting the first. It takes over at the current cursor position, even if you land at the opposite edge of the pad. Repeat as often as you need. A thin ring follows each fingertip on the trackpad and fades on lift. With iOS **Reduce Motion** enabled, the rings disappear immediately.
 
-**Control deck.** The deck sits beside the pad when the window is wide. In a narrow window tap **Controls**. Use **Edit** to add or remove playback, track, volume, mute, or saved Mac Shortcut buttons. Selections survive relaunches. After creating a workflow in the Mac Shortcuts app, tap **Refresh shortcuts**. Workflows that require interaction can prompt on the Mac. Media buttons follow macOS routing to the active player or output. [Shortcuts command-line guide](https://support.apple.com/guide/shortcuts-mac/run-shortcuts-from-the-command-line-apd455c82f02/mac)
+Open **Options → Gesture guide** for the gestures on the Duo. **Haptic feedback** can be toggled from Options. Folding, switching modes, backgrounding, or losing the connection ends held input. A silent network loss is detected after about four seconds.
+
+**Control deck.** On the unfolded Duo, swipe across the single row beneath the input surface to reach additional buttons. In a narrow window tap **Controls**. Use **Edit** to add or remove playback, track, volume, mute, or saved Mac Shortcut buttons. Selections survive relaunches. After creating a workflow in the Mac Shortcuts app, tap **Refresh shortcuts**. Workflows that require interaction can prompt on the Mac. Media buttons follow macOS routing to the active player or output. [Shortcuts command-line guide](https://support.apple.com/guide/shortcuts-mac/run-shortcuts-from-the-command-line-apd455c82f02/mac)
+
+**Fullscreen.** Choose **Enter Fullscreen** from Options. The trackpad or Pencil surface fills the area above the bottom controls. The menu at the trailing end stays in reach as you scroll the row, including when your deck is empty. Use it to switch modes, edit controls, or exit fullscreen. DuoPad remembers the choice when you reopen it.
 
 **Pencil drawing.** Open an image in Preview on the Mac’s main display, show the **Markup** toolbar and choose **Sketch**. Select **Pencil** on the Duo. The outlined field maps to the entire main display and preserves its aspect ratio. Touch the point corresponding to the Preview canvas, draw, then lift to end the stroke. The phone shows a temporary trace while the Mac app receives ordinary mouse strokes. The Mac app sets the brush and thickness. [Preview Markup guide](https://support.apple.com/guide/preview/annotate-an-image-prvw1501/mac)
 
@@ -42,6 +51,7 @@ Open **Options → Gesture guide** for the same gestures on the Duo. **Haptic fe
 - **Mac missing from the list.** Launch the receiver and check Local Network permission on both devices. Guest Wi-Fi, client isolation, VPNs, and firewalls can block Bonjour discovery or the subsequent connection. Try a shared private network.
 - **Pairing fails after a reset or rename.** Use **Forget this Mac** on the phone, select the currently advertised Mac, and enter the current key. Rebuilding with a different bundle ID also changes which Keychain item the app uses.
 - **Connected, but the cursor stays still.** Enable Accessibility for the running copy of DuoReceiver. If the list omits it, choose **Show app in Finder** in the receiver menu and drag the selected app into the Accessibility list. Reopen it after changing permission if needed. Use the same signed build location for subsequent launches.
+- **Workspace gestures have no effect.** Update both apps to version 0.2 or later. In **System Settings → Keyboard → Keyboard Shortcuts → Mission Control**, enable the standard Control–Left/Right shortcuts for moving between Spaces and Control–Up/Down for Mission Control and Application windows. Switching Spaces requires an adjacent desktop or fullscreen app. An older receiver still supports the original trackpad controls and existing pairing. [Mac Spaces guide](https://support.apple.com/guide/mac-help/work-in-multiple-spaces-mh14112/mac)
 - **Xcode reports that the profile excludes the Duo.** Select the physical Duo as the run destination and use automatic signing to register it. If Xcode reports a pending Program License Agreement, the developer team’s Account Holder must review it in their Apple Developer account before Xcode can update the profile.
 - **A shortcut is unavailable.** Check it still exists and runs from Shortcuts on the Mac, then refresh the deck editor. Shortcuts can request their own permissions.
 - **No Pencil strokes.** Verify the Pencil model and iOS version, pair the Pencil with the Duo, focus Preview’s canvas, and choose **Sketch**. Fingers operate the trackpad. Drawing mode accepts Pencil contacts.
@@ -56,24 +66,29 @@ xcodebuild -project DuoTrackpad.xcodeproj -scheme DuoPad -destination 'generic/p
 ./Scripts/test.sh
 ```
 
-The checks cover gesture transitions, aspect-fit drawing coordinates, held-button cleanup, media event construction, shortcut identifier selection, and a TLS round trip with good and bad keys, and heartbeat expiry when a peer goes silent during a drag. They capture Quartz events in memory and leave the desktop pointer alone.
+The checks cover finger handoff, gesture recognition, aspect-fit drawing coordinates, held-button cleanup, Mac event construction, shortcut selection, and compatibility with the original pairing handshake. They also exercise TLS with good and bad keys and heartbeat expiry during a drag. They capture Quartz events in memory and leave the desktop pointer alone.
 
 | Verification | Result |
 | --- | --- |
-| Xcode 27.2 builds | Signed macOS and generic iOS device builds passed. The generic iOS simulator build passed. |
+| Xcode 27.2 builds | Version 0.2 built for macOS, the physical iOS 27.2 Duo, and the iOS 27.2 Duo simulator. |
 | Automated input and TLS checks | Passed on macOS. |
-| Bonjour and pairing | Two processes discovered and paired, rejected a wrong key, and restored the Keychain pairing after relaunch. A disconnect during a drag produced one release. Offline clicks did not replay. |
+| Bonjour and pairing | Two processes discovered and paired, rejected a wrong key, and restored the Keychain pairing after relaunch. A disconnect during a drag produced one release. On reconnect to a receiver using the original handshake, the updated phone client continued sending ordinary clicks and withheld navigation actions. |
+| Text selection in TextEdit | Repeated overlapping finger contacts selected the same 122 characters across four lines with either finger lifting first. The production gesture recognizer and receiver produced one mouse-down and one final mouse-up per selection. |
+| Mac navigation | The receiver switched both ways between two temporary fullscreen Spaces and opened Mission Control and App Exposé. Safari and Chrome went back and forward between two pages and zoomed in and out. Preview zoomed a test image from 480 × 220 to 720 × 330 and back. |
+| Touch rings | On the iOS 27.2 Duo simulator, controlled UIKit contacts produced one ring per finger during single- and multi-touch input. The rings followed movement, adapted to light and dark appearances, and faded over 120 ms. Enabling the system’s Reduce Motion setting removed each lifted ring immediately. Rapid touch reuse, cancellation, resizing the surface, and switching to Pencil all cleared the expected rings. |
 | Mac receiver and Shortcuts | The signed menu-bar receiver launched and displayed **Duo connected** during verification. An isolated session returned the real display aspect ratio and Mac shortcut catalog. The runner executed a saved test shortcut by identifier and rejected an unknown identifier. |
-| Finder and browser input | In an authorized test host, the production input code opened the intended Finder folder on double-click and dragged a file into a drop folder. In a WebKit test window, real wheel events moved the page from 0 to 288 pixels, then back to 144 pixels. |
+| Finder and browser input | The production input code opened a Finder folder on double-click and dragged a file into a drop folder. On a WebKit test page, staggered updates from two simulated fingers scrolled 176 pixels down and back to the starting position, without triggering zoom. |
 | Preview drawing | Two test-generated Pencil contact sequences went through the Mac input path into Preview’s Sketch tool. The saved image contained two separate strokes with white space between them. The physical Pencil is a separate check. |
 | Media | The event tests cover all six media keys. In the authorized test host, two system Play / pause events paused and resumed a dedicated silent player. macOS identified the test player as the active destination before both presses. |
-| Duo simulator | On iOS 27.2, the connection stayed up across folding, and the compact Controls button changed to a side deck when opened. The paired app sent single, double and two-finger secondary clicks, a complete drag, a media command and a selected shortcut to a test receiver. Relaunch restored the pairing and deck. Fingers produced no input in Pencil mode. |
-| Physical Duo | Xcode signed DuoPad for the physical iOS 27.2 Duo. Installation and launch succeeded on the phone. Tactile feedback and actual USB-C Pencil strokes in Preview await hands-on confirmation. |
+| Duo simulator input | On iOS 27.2, the paired app sent single, double and two-finger secondary clicks, a complete drag, a media command and a selected shortcut to a test receiver. Relaunch restored the pairing and deck. Fingers produced no input in Pencil mode. |
+| Duo simulator layout | In fullscreen, the pad occupied the full 951-point width of the unfolded display. The menu stayed accessible with an empty deck and stayed fixed while an overflowing row scrolled. Rotation retained the bottom row. On the folded display, fullscreen retained its menu and the normal layout opened the Controls sheet. Relaunch restored fullscreen and pairing. |
+| Physical Duo | DuoPad 0.2 (build 2) installed and launched on the iOS 27.2 phone. Haptic feel and strokes with a physical USB-C Apple Pencil await hands-on confirmation. |
 
 ### Hardware checks
 
 1. In Finder, double-tap a temporary folder to open it. Drag a disposable file into it with a long press. Interrupt another drag by locking the phone, reopen DuoPad, then click to verify the button was released.
-2. Scroll a long page in a browser with two fingers. Play a media clip and tap **Play / pause** twice.
-3. Add a harmless shortcut from the Mac to the deck, tap it, then relaunch DuoPad and check that the button persists.
-4. Open and close the Duo. Verify the deck and pad remain usable and feel the click and drag haptics.
+2. Open a long passage in TextEdit. Hold to begin selecting, put a second finger on the other side of the pad, and keep selecting while you lift and reposition the first. Check that only the final lift ends the selection.
+3. In Safari or Chrome, visit two pages, swipe right and left with four fingers, then pinch to zoom and slide two fingers to scroll. With two Spaces open, swipe left and right with three fingers. Swipe up for Mission Control and down for App Exposé.
+4. Open and close the Duo and rotate it. In fullscreen, try the trailing menu with an empty deck, then with enough buttons to scroll. Relaunch and check the fullscreen setting and deck order. Check fingertip rings in both appearances and with Reduce Motion enabled.
 5. Draw two separate curves in Preview with the USB-C Pencil. Verify the curves remain separate after lifting and that their proportions match your hand movements.
+6. Feel the click and drag haptics, use **Play / pause** on a media clip, and run a saved Mac Shortcut from the deck.

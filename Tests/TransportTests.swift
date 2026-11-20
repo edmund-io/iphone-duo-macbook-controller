@@ -5,6 +5,7 @@ import Network
 @main
 enum TransportTests {
     static func main() throws {
+        try checkWelcomeCompatibility()
         let key = try DuoNetwork.newKey()
         precondition(DuoNetwork.decodeKey(DuoNetwork.displayKey(key)) == key)
         precondition(DuoNetwork.decodeKey("1234") == nil)
@@ -20,7 +21,7 @@ enum TransportTests {
             accepted.append(peer)
             peer.onReady = {
                 authenticated += 1
-                peer.send(.welcome(aspectRatio: 1.6))
+                peer.send(.welcome(aspectRatio: 1.6, supportsNavigationGestures: true))
             }
             var held = false
             peer.onMessage = { [weak peer] message in
@@ -45,10 +46,11 @@ enum TransportTests {
 
         let client = PeerChannel(NWConnection(to: endpoint, using: DuoNetwork.parameters(key: key)))
         let actions: [WireMessage] = [.input(.dragBegin), .input(.move(dx: 1, dy: -2)), .input(.releaseAll)]
+            + NavigationGesture.allCases.map { .input(.gesture($0)) }
         var replies: [WireMessage] = []
         client.onMessage = { replies.append($0) }
         client.start()
-        wait("authenticated welcome") { replies == [.welcome(aspectRatio: 1.6)] }
+        wait("authenticated welcome") { replies == [.welcome(aspectRatio: 1.6, supportsNavigationGestures: true)] }
         actions.forEach(client.send)
         wait("ordered round trip") { Array(replies.dropFirst()) == actions }
         precondition(received == actions)
@@ -87,6 +89,19 @@ enum TransportTests {
         listener.cancel()
         accepted.forEach { $0.close() }
         print("Transport passed: key format, authenticated TLS, ordered messages, disconnect, wrong key, reconnect, silent-peer timeout.")
+    }
+
+    static func checkWelcomeCompatibility() throws {
+        enum OriginalMessage: Codable, Equatable { case welcome(aspectRatio: Double) }
+        let encoder = JSONEncoder()
+        let decoder = JSONDecoder()
+        let original = OriginalMessage.welcome(aspectRatio: 1.6)
+        let newPhoneWelcome = try decoder.decode(WireMessage.self, from: encoder.encode(original))
+        precondition(newPhoneWelcome == .welcome(aspectRatio: 1.6, supportsNavigationGestures: nil))
+
+        let updated = WireMessage.welcome(aspectRatio: 1.6, supportsNavigationGestures: true)
+        let oldPhoneWelcome = try decoder.decode(OriginalMessage.self, from: encoder.encode(updated))
+        precondition(oldPhoneWelcome == original)
     }
 
     static func wait(_ name: String, until condition: () -> Bool) {

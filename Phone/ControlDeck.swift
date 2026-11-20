@@ -52,46 +52,63 @@ private extension MediaKey {
     }
 }
 
-struct DeckGrid: View {
+struct DeckControls: View {
     let buttons: [DeckButton]
     @ObservedObject var connection: PadConnection
     let haptics: Bool
+    let inRow: Bool
     @State private var pressCount = 0
+    @ScaledMetric(relativeTo: .caption) private var cardWidth: CGFloat = 90
 
     var body: some View {
-        if buttons.isEmpty {
-            ContentUnavailableView("No controls", systemImage: "square.grid.2x2", description: Text("Tap Edit to add a media button or Mac shortcut."))
-        } else {
-            ScrollView {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 86), spacing: 8)], spacing: 8) {
-                    ForEach(buttons) { button in
-                        let title = currentTitle(button)
-                        Button {
-                            switch button {
-                            case .media(let key): connection.send(.media(key))
-                            case .shortcut(let shortcut): connection.send(.runShortcut(shortcut.id))
-                            }
-                            if haptics { pressCount += 1 }
-                        } label: {
-                            VStack(spacing: 8) {
-                                Image(systemName: button.symbol).font(.title3)
-                                Text(title)
-                                    .font(.caption.weight(.medium))
-                                    .multilineTextAlignment(.center)
-                                    .lineLimit(3)
-                            }
-                            .frame(maxWidth: .infinity, minHeight: 64)
-                            .padding(4)
-                            .background(Color(uiColor: .secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12))
+        Group {
+            if inRow {
+                ScrollView(.horizontal) {
+                    LazyHStack(spacing: 6) {
+                        ForEach(buttons) { button in
+                            control(button).frame(width: cardWidth)
                         }
-                        .buttonStyle(.plain)
-                        .disabled(!connection.connected || isMissing(button))
-                        .accessibilityLabel(title)
+                    }
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityIdentifier("Deck row")
+            } else if buttons.isEmpty {
+                ContentUnavailableView("No controls", systemImage: "square.grid.2x2", description: Text("Tap Edit to add a media button or Mac shortcut."))
+            } else {
+                ScrollView {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 86), spacing: 8)], spacing: 8) {
+                        ForEach(buttons) { control($0) }
                     }
                 }
             }
-            .sensoryFeedback(.impact(weight: .light), trigger: pressCount)
         }
+        .sensoryFeedback(.impact(weight: .light), trigger: pressCount)
+    }
+
+    private func control(_ button: DeckButton) -> some View {
+        let title = currentTitle(button)
+        return Button {
+            switch button {
+            case .media(let key): connection.send(.media(key))
+            case .shortcut(let shortcut): connection.send(.runShortcut(shortcut.id))
+            }
+            if haptics { pressCount += 1 }
+        } label: {
+            VStack(spacing: inRow ? 3 : 8) {
+                Image(systemName: button.symbol).font(.title3)
+                Text(title)
+                    .font(.caption.weight(.medium))
+                    .multilineTextAlignment(.center)
+                    .lineLimit(inRow ? 2 : 3)
+            }
+            .padding(4)
+            .frame(maxWidth: .infinity, minHeight: inRow ? 48 : 68)
+            .background(Color(uiColor: .secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12))
+        }
+        .buttonStyle(.plain)
+        .disabled(!connection.connected || isMissing(button))
+        .accessibilityLabel(title)
     }
 
     private func currentTitle(_ button: DeckButton) -> String {

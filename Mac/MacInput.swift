@@ -1,4 +1,5 @@
 import AppKit
+import Carbon.HIToolbox
 import CoreGraphics
 import IOKit.hidsystem
 
@@ -8,6 +9,8 @@ final class MacInput {
 
     private let readCursor: () -> CGPoint
     private let post: (CGEvent) -> Void
+    private let frontApp: () -> (bundle: String, pid: pid_t)?
+    private let postToApp: (CGEvent, pid_t) -> Void
     private let now: () -> TimeInterval
     private var mainDisplay: CGRect
     private var displays: [CGRect]
@@ -20,12 +23,19 @@ final class MacInput {
     init(mainDisplay: CGRect = CGDisplayBounds(CGMainDisplayID()), displays: [CGRect] = [],
          readCursor: @escaping () -> CGPoint = { CGEvent(source: nil)?.location ?? .zero },
          post: @escaping (CGEvent) -> Void = { $0.post(tap: .cghidEventTap) },
-         now: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }) {
+         now: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
+         frontApp: @escaping () -> (bundle: String, pid: pid_t)? = {
+             guard let app = NSWorkspace.shared.frontmostApplication, let id = app.bundleIdentifier else { return nil }
+             return (id, app.processIdentifier)
+         },
+         postToApp: @escaping (CGEvent, pid_t) -> Void = { $0.postToPid($1) }) {
         self.mainDisplay = mainDisplay
         self.displays = displays.isEmpty ? [mainDisplay] : displays
         self.readCursor = readCursor
         self.post = post
         self.now = now
+        self.frontApp = frontApp
+        self.postToApp = postToApp
     }
 
     var displayAspectRatio: Double { mainDisplay.width / max(mainDisplay.height, 1) }
@@ -147,6 +157,109 @@ final class MacInput {
             if hold == .pencil { endHold() }
         case .releaseAll:
             releaseAll()
+        case let .gesture(gesture):
+            if hold == nil { navigate(gesture) }
+        }
+    }
+
+    private func navigate(_ gesture: NavigationGesture) {
+        let arrow: Int
+        switch gesture {
+        case .spaceLeft: arrow = kVK_LeftArrow
+        case .spaceRight: arrow = kVK_RightArrow
+        case .missionControl: arrow = kVK_UpArrow
+        case .appExpose: arrow = kVK_DownArrow
+        case .back, .forward, .zoomIn, .zoomOut:
+            guard let app = frontApp() else { return }
+            let browser = app.bundle == "com.apple.Safari" || app.bundle == "com.google.Chrome"
+            let character: UnicodeScalar
+            switch gesture {
+            case .back where browser: character = "["
+            case .forward where browser: character = "]"
+            case .zoomIn where browser || app.bundle == "com.apple.Preview": character = "+"
+            case .zoomOut where browser || app.bundle == "com.apple.Preview": character = "-"
+            default: return
+            }
+            let layout = TISCopyCurrentKeyboardLayoutInputSource().takeRetainedValue()
+            guard let key = Self.commandKey(character, layout: layout) else { return }
+            sendKey(key.code, flags: key.flags, appPID: app.pid)
+            return
+        }
+        // macOS labels physical arrows as function/numeric-pad keys. Dock's
+        // Control-arrow shortcuts use those flags even though no Fn press is needed.
+        sendKey(CGKeyCode(arrow), flags: [.maskControl, .maskSecondaryFn, .maskNumericPad])
+    }
+
+    // Key equivalents use the Command layer of the active layout, which may differ
+    // from its typing layer (for example, Dvorak – QWERTY ⌘).
+    static func commandKey(_ character: UnicodeScalar, layout: TISInputSource) -> (code: CGKeyCode, flags: CGEventFlags)? {
+        guard let raw = TISGetInputSourceProperty(layout, kTISPropertyUnicodeKeyLayoutData) else { return nil }
+        let data = Unmanaged<CFData>.fromOpaque(raw).takeUnretainedValue()
+        guard let bytes = CFDataGetBytePtr(data) else { return nil }
+        let modifiers: [(Int, CGEventFlags)] = [
+            (cmdKey, .maskCommand),
+            (cmdKey | shiftKey, [.maskCommand, .maskShift]),
+            (cmdKey | optionKey, [.maskCommand, .maskAlternate]),
+            (cmdKey | optionKey | shiftKey, [.maskCommand, .maskAlternate, .maskShift])
+        ]
+        let keyboardType = UInt32(LMGetKbdType())
+        let printableKeys = Array(0...kVK_ANSI_Grave) + [kVK_JIS_Yen, kVK_JIS_Underscore]
+        return bytes.withMemoryRebound(to: UCKeyboardLayout.self, capacity: 1) { keyboard in
+            func symbol(_ code: Int, _ flags: Int) -> UInt32? {
+                var deadKey: UInt32 = 0
+                var length = 0
+                var result: UniChar = 0
+                let status = UCKeyTranslate(keyboard, UInt16(code), UInt16(kUCKeyActionDown),
+                                            UInt32(flags >> 8), keyboardType,
+                                            UInt32(kUCKeyTranslateNoDeadKeysMask), &deadKey, 1, &length, &result)
+                return status == noErr && length == 1 ? UInt32(result) : nil
+            }
+            for (carbonFlags, flags) in modifiers {
+                // Printable ANSI/ISO/JIS keys. Keypad +/- have different menu semantics.
+                for code in printableKeys {
+                    let output = symbol(code, carbonFlags)
+                    if output == character.value { return (CGKeyCode(code), flags) }
+                    // On the shared =/+ key, Preview's Zoom In command expects Command-=.
+                    if character == "+", carbonFlags == cmdKey, output == 0x3D, symbol(code, shiftKey) == character.value {
+                        return (CGKeyCode(code), .maskCommand)
+                    }
+                }
+            }
+            return nil
+        }
+    }
+
+    private func sendKey(_ code: CGKeyCode, flags: CGEventFlags, appPID: pid_t? = nil) {
+        guard let down = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: true),
+              let up = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: false) else { return }
+        down.flags = flags
+        up.flags = flags
+        guard let appPID else {
+            // Global shortcuts carry their modifier on this pair only.
+            post(down)
+            post(up)
+            return
+        }
+        // Chrome tracks modifier transitions for PID-targeted events. Build the entire
+        // chord before sending it, then release each modifier in reverse order.
+        let modifiers: [(CGEventFlags, Int)] = [(.maskCommand, kVK_Command),
+                                                (.maskShift, kVK_Shift), (.maskAlternate, kVK_Option)]
+        var presses: [CGEvent] = []
+        var releases: [CGEvent] = []
+        var active = CGEventFlags()
+        for (flag, key) in modifiers where flags.contains(flag) {
+            guard let press = CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(key), keyDown: true),
+                  let release = CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(key), keyDown: false) else { return }
+            release.type = .flagsChanged
+            release.flags = active
+            active.insert(flag)
+            press.type = .flagsChanged
+            press.flags = active
+            presses.append(press)
+            releases.append(release)
+        }
+        for event in presses + [down, up] + releases.reversed() {
+            postToApp(event, appPID)
         }
     }
 

@@ -7,6 +7,7 @@ final class PadConnection: ObservableObject {
     @Published private(set) var pairedPeer: String?
     @Published private(set) var status = "Looking for a Mac…"
     @Published private(set) var connected = false
+    @Published private(set) var supportsNavigationGestures = false
     @Published private(set) var aspectRatio = 16.0 / 10.0
     @Published private(set) var shortcuts: [MacShortcut] = []
     @Published var notice: String?
@@ -99,6 +100,8 @@ final class PadConnection: ObservableObject {
     func send(_ message: WireMessage) {
         guard connected, let channel else { return }
         switch message {
+        case .input(.gesture) where !supportsNavigationGestures:
+            return
         case .input, .media, .listShortcuts, .runShortcut:
             channel.send(message)
         default:
@@ -175,12 +178,13 @@ final class PadConnection: ObservableObject {
         newChannel.onMessage = { [weak self, weak newChannel] message in
             guard let self, let newChannel, self.channel === newChannel else { return }
             switch message {
-            case .welcome(let ratio):
+            case .welcome(let ratio, let supportsGestures):
                 guard ratio.isFinite, ratio > 0 else {
                     self.endConnection(pairing, manual: manual, reason: "The Mac sent an invalid display size.")
                     return
                 }
                 self.aspectRatio = ratio
+                self.supportsNavigationGestures = supportsGestures == true
                 guard !self.connected else { return }
                 self.handshakeTimeout?.cancel()
                 self.handshakeTimeout = nil
@@ -256,6 +260,7 @@ final class PadConnection: ObservableObject {
         let oldChannel = channel
         channel = nil
         connected = false
+        supportsNavigationGestures = false
         shortcuts = []
         oldChannel?.close()
     }

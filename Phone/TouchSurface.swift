@@ -11,12 +11,14 @@ struct TouchSurface: UIViewRepresentable {
     let enabled: Bool
     let aspectRatio: Double
     let haptics: Bool
+    var supportsNavigationGestures = true
     let send: (InputAction) -> Void
 
     func makeUIView(context: Context) -> PadView { PadView() }
 
     func updateUIView(_ view: PadView, context: Context) {
-        view.configure(mode: mode, enabled: enabled, aspectRatio: aspectRatio, haptics: haptics, send: send)
+        view.configure(mode: mode, enabled: enabled, aspectRatio: aspectRatio, haptics: haptics,
+                       supportsNavigationGestures: supportsNavigationGestures, send: send)
     }
 
     static func dismantleUIView(_ view: PadView, coordinator: ()) {
@@ -33,6 +35,7 @@ final class PadView: UIView {
     private var gestures = GestureEngine()
     private var holdTimer: Timer?
     private var previousSize: CGSize = .zero
+    private let rings = ContactRings()
 
     private var pencil: UITouch?
     private var lastPencilPoint: CGPoint?
@@ -51,18 +54,24 @@ final class PadView: UIView {
         inkLayer.lineCap = .round
         inkLayer.lineJoin = .round
         layer.addSublayer(inkLayer)
+        layer.addSublayer(rings.layer)
         isAccessibilityElement = true
         accessibilityTraits = [.allowsDirectInteraction]
         registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (view: PadView, _) in
+            view.rings.color = view.ringColor
             view.setNeedsDisplay()
         }
+        rings.color = ringColor
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
-    func configure(mode: PadMode, enabled: Bool, aspectRatio: Double, haptics: Bool, send: @escaping (InputAction) -> Void) {
-        if self.mode != mode || self.enabled != enabled || self.aspectRatio != aspectRatio {
+    func configure(mode: PadMode, enabled: Bool, aspectRatio: Double, haptics: Bool,
+                   supportsNavigationGestures: Bool, send: @escaping (InputAction) -> Void) {
+        if self.mode != mode || self.enabled != enabled || self.aspectRatio != aspectRatio ||
+            gestures.supportsNavigationGestures != supportsNavigationGestures {
             cancelInput()
+            gestures = GestureEngine(supportsNavigationGestures: supportsNavigationGestures)
             setNeedsDisplay()
         }
         self.mode = mode
@@ -80,6 +89,7 @@ final class PadView: UIView {
             previousSize = bounds.size
         }
         inkLayer.frame = bounds
+        rings.layer.frame = bounds
     }
 
     override func didMoveToWindow() {
@@ -89,6 +99,10 @@ final class PadView: UIView {
 
     private var drawingArea: DrawingArea {
         DrawingArea(bounds: bounds.insetBy(dx: 4, dy: 4), aspectRatio: aspectRatio)
+    }
+
+    private var ringColor: CGColor {
+        UIColor.label.resolvedColor(with: traitCollection).withAlphaComponent(0.52).cgColor
     }
 
     override func draw(_ rect: CGRect) {
@@ -131,10 +145,11 @@ final class PadView: UIView {
         } else {
             let points = fingerPoints(touches)
             guard !points.isEmpty else { return }
+            rings.begin(points)
             let now = ProcessInfo.processInfo.systemUptime
             emit(gestures.begin(points, at: now))
             holdTimer?.invalidate()
-            // A hold is recognized only while exactly one stationary contact remains.
+            guard gestures.isWaitingForHold else { return }
             let timer = Timer(fire: Date(timeIntervalSinceNow: GestureEngine.holdDuration), interval: 0, repeats: false) { [weak self] _ in
                 guard let self else { return }
                 let actions = self.gestures.hold(at: max(now + GestureEngine.holdDuration, ProcessInfo.processInfo.systemUptime))
@@ -152,6 +167,7 @@ final class PadView: UIView {
             if let pencil, touches.contains(pencil) { movePencil(pencil, event: event) }
         } else {
             let points = fingerPoints(touches)
+            rings.move(points)
             if !points.isEmpty { emit(gestures.move(points)) }
         }
     }
@@ -167,6 +183,7 @@ final class PadView: UIView {
         } else {
             let points = fingerPoints(touches)
             guard !points.isEmpty else { return }
+            rings.end(points, reduceMotion: UIAccessibility.isReduceMotionEnabled)
             holdTimer?.invalidate()
             emit(gestures.end(points, at: ProcessInfo.processInfo.systemUptime))
         }
@@ -180,6 +197,7 @@ final class PadView: UIView {
     func cancelInput() {
         holdTimer?.invalidate()
         holdTimer = nil
+        rings.clear()
         if pencil != nil { send(.pencilUp) }
         clearInk()
         emit(gestures.cancel())
@@ -224,5 +242,62 @@ final class PadView: UIView {
                 break
             }
         }
+    }
+}
+
+/// Each ring follows one direct touch. A lifted ring can finish fading while
+/// UIKit reuses the object's address for a new finger.
+private final class ContactRings {
+    let layer = CALayer()
+    private var active: [Int: CALayer] = [:]
+    var color: CGColor? {
+        didSet { layer.sublayers?.forEach { $0.borderColor = color } }
+    }
+
+    init() {
+        layer.actions = ["bounds": NSNull(), "position": NSNull()]
+    }
+
+    func begin(_ points: [Int: CGPoint]) {
+        for (id, point) in points where active[id] == nil {
+            let ring = CALayer()
+            ring.actions = ["position": NSNull(), "opacity": NSNull(), "borderColor": NSNull()]
+            ring.bounds = CGRect(x: 0, y: 0, width: 40, height: 40)
+            ring.cornerRadius = 20
+            ring.borderWidth = 1.5
+            ring.borderColor = color
+            ring.position = point
+            layer.addSublayer(ring)
+            active[id] = ring
+        }
+    }
+
+    func move(_ points: [Int: CGPoint]) {
+        for (id, point) in points { active[id]?.position = point }
+    }
+
+    func end(_ points: [Int: CGPoint], reduceMotion: Bool) {
+        for (id, point) in points {
+            guard let ring = active.removeValue(forKey: id) else { continue }
+            if reduceMotion {
+                ring.removeFromSuperlayer()
+            } else {
+                ring.position = point
+                CATransaction.begin()
+                CATransaction.setCompletionBlock { ring.removeFromSuperlayer() }
+                let fade = CABasicAnimation(keyPath: "opacity")
+                fade.fromValue = 1
+                fade.toValue = 0
+                fade.duration = 0.12
+                ring.opacity = 0
+                ring.add(fade, forKey: "lift")
+                CATransaction.commit()
+            }
+        }
+    }
+
+    func clear() {
+        active.removeAll()
+        layer.sublayers?.forEach { $0.removeFromSuperlayer() }
     }
 }

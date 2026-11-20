@@ -50,10 +50,6 @@ enum GestureTests {
         precondition(gesture.end(first, at: 7.6).isEmpty)
         precondition(gesture.cancel().isEmpty)
 
-        precondition(gesture.begin(first, at: 8).isEmpty)
-        precondition(gesture.hold(at: 8.5) == [.dragBegin])
-        precondition(gesture.begin(second, at: 8.6) == [.dragEnd])
-        precondition(gesture.end(both, at: 8.66).isEmpty)
         precondition(gesture.begin(both, at: 9).isEmpty)
         precondition(gesture.begin([3: .zero], at: 9.02).isEmpty)
         precondition(gesture.end([3: .zero], at: 9.07).isEmpty)
@@ -67,6 +63,155 @@ enum GestureTests {
         precondition(middle == (0.5, 0.5))
         precondition(DrawingArea(bounds: .zero, aspectRatio: 1).normalized(.zero) == nil)
 
+        testDragHandoffs()
+        testPinchAndScroll()
+        testSwipes()
+        testOlderReceiver()
         print("Trackpad gesture and drawing-area checks passed.")
+    }
+
+    private static func testDragHandoffs() {
+        var gesture = GestureEngine()
+        let first = [1: CGPoint(x: 10, y: 20)]
+        let second = [2: CGPoint(x: 410, y: 300)]
+        precondition(gesture.begin(first, at: 0).isEmpty)
+        precondition(gesture.hold(at: 0.5) == [.dragBegin])
+        precondition(gesture.move([1: CGPoint(x: 18, y: 20)]) == [.move(dx: 8, dy: 0)])
+        precondition(gesture.begin(second, at: 0.6).isEmpty)
+        precondition(gesture.hold(at: 1.1).isEmpty)
+        precondition(gesture.move([1: CGPoint(x: 30, y: 20)]).isEmpty)
+        precondition(gesture.move([2: CGPoint(x: 423, y: 303)]) == [.move(dx: 13, dy: 3)])
+        precondition(gesture.end([1: CGPoint(x: 30, y: 20)], at: 1.2).isEmpty)
+        precondition(gesture.move([2: CGPoint(x: 425, y: 301)]) == [.move(dx: 2, dy: -2)])
+
+        // Replant the first finger on the far side. Releasing the steering
+        // finger returns control to the last observed position of the other.
+        precondition(gesture.begin([1: CGPoint(x: 80, y: 50)], at: 1.3).isEmpty)
+        precondition(gesture.move([2: CGPoint(x: 426, y: 302)]).isEmpty)
+        precondition(gesture.end([1: CGPoint(x: 86, y: 48)], at: 1.4) == [.move(dx: 6, dy: -2)])
+        precondition(gesture.move([2: CGPoint(x: 433, y: 301)]) == [.move(dx: 7, dy: -1)])
+        precondition(gesture.end([2: CGPoint(x: 433, y: 301)], at: 1.5) == [.dragEnd])
+
+        precondition(gesture.begin(first, at: 2).isEmpty)
+        precondition(gesture.hold(at: 2.5) == [.dragBegin])
+        precondition(gesture.begin(second, at: 2.6).isEmpty)
+        let both = first.merging(second) { _, new in new }
+        precondition(gesture.end(both, at: 2.7) == [.dragEnd])
+        precondition(gesture.end(both, at: 2.8).isEmpty)
+        precondition(gesture.begin(first, at: 3).isEmpty)
+        precondition(gesture.hold(at: 3.5) == [.dragBegin])
+        precondition(gesture.begin(second, at: 3.6).isEmpty)
+        precondition(gesture.begin([3: .zero, 4: CGPoint(x: 100, y: 0)], at: 3.7).isEmpty)
+        precondition(gesture.move([4: CGPoint(x: 150, y: 0)]) == [.move(dx: 50, dy: 0)])
+        precondition(gesture.cancel() == [.releaseAll])
+        precondition(gesture.move(first).isEmpty && gesture.end(second, at: 3.8).isEmpty)
+        precondition(gesture.cancel().isEmpty)
+    }
+
+    private static func pair(_ left: CGFloat, _ right: CGFloat, y: CGFloat = 0) -> [Int: CGPoint] {
+        [1: CGPoint(x: left, y: y), 2: CGPoint(x: right, y: y)]
+    }
+
+    private static func testPinchAndScroll() {
+        var gesture = GestureEngine()
+        let initial = pair(0, 100)
+        precondition(gesture.begin(initial, at: 0).isEmpty)
+        precondition(gesture.move(pair(-3, 103)).isEmpty)
+        precondition(gesture.move(pair(-11, 111)) == [.gesture(.zoomIn)])
+        precondition(gesture.move(pair(-9, 109)).isEmpty)
+        precondition(gesture.move(pair(-24, 124)) == [.gesture(.zoomIn)])
+        precondition(gesture.move(pair(-1, 101)) == [.gesture(.zoomOut)])
+        precondition(gesture.move(pair(10, 90)) == [.gesture(.zoomOut), .gesture(.zoomOut)])
+        precondition(gesture.move(pair(10, 90, y: 60)).isEmpty)
+        precondition(gesture.end([1: CGPoint(x: 10, y: 60)], at: 0.2).isEmpty)
+        precondition(gesture.end([2: CGPoint(x: 90, y: 60)], at: 0.23).isEmpty)
+
+        precondition(gesture.begin(initial, at: 1).isEmpty)
+        precondition(gesture.move(pair(3, 103, y: 3)).isEmpty)
+        precondition(gesture.move(pair(4, 104, y: 20)) == [.scroll(dx: 4, dy: 20)])
+        precondition(gesture.move(pair(-30, 138, y: 20)).isEmpty)
+        precondition(gesture.move(pair(-29, 139, y: 18)) == [.scroll(dx: 1, dy: -2)])
+        precondition(gesture.begin([3: .zero], at: 1.1).isEmpty)
+        precondition(gesture.move([1: CGPoint(x: 80, y: 18), 2: CGPoint(x: 180, y: 18), 3: CGPoint(x: 100, y: 0)]).isEmpty)
+        precondition(gesture.cancel() == [.releaseAll])
+
+        // Subthreshold pinching may disqualify a tap without producing zoom.
+        precondition(gesture.begin(initial, at: 2).isEmpty)
+        precondition(gesture.move(pair(7, 93)).isEmpty)
+        precondition(gesture.end(pair(7, 93), at: 2.1).isEmpty)
+        precondition(gesture.begin(pair(50, 50), at: 3).isEmpty)
+        precondition(gesture.move(pair(49, 51)).isEmpty)
+        precondition(gesture.cancel() == [.releaseAll])
+
+        // UIKit may deliver one horizontal movement before the other finger's.
+        precondition(gesture.begin(initial, at: 4).isEmpty)
+        precondition(gesture.move([1: CGPoint(x: 23, y: 0)]).isEmpty)
+        precondition(gesture.move([2: CGPoint(x: 123, y: 0)]) == [.scroll(dx: 23, dy: 0)])
+        precondition(gesture.cancel() == [.releaseAll])
+        precondition(gesture.begin(initial, at: 5).isEmpty)
+        precondition(gesture.move([2: CGPoint(x: 122, y: 0)]).isEmpty)
+        precondition(gesture.move([2: CGPoint(x: 126, y: 0)]) == [.gesture(.zoomIn)])
+        precondition(gesture.end(pair(0, 126), at: 5.2).isEmpty)
+    }
+
+    private static func chord(_ count: Int, dx: CGFloat = 0, dy: CGFloat = 0) -> [Int: CGPoint] {
+        Dictionary(uniqueKeysWithValues: (1...count).map { ($0, CGPoint(x: CGFloat($0 * 30) + dx, y: 80 + dy)) })
+    }
+
+    private static func testSwipes() {
+        let swipes: [(Int, CGFloat, CGFloat, NavigationGesture)] = [
+            (3, -54, 3, .spaceRight), (3, 60, -6, .spaceLeft),
+            (3, 2, -44, .missionControl), (3, -5, 50, .appExpose),
+            (4, 70, 8, .back), (4, -48, 0, .forward)
+        ]
+        for (count, dx, dy, expected) in swipes {
+            var gesture = GestureEngine()
+            precondition(gesture.begin(chord(count), at: 0).isEmpty)
+            precondition(gesture.move(chord(count, dx: dx / 2, dy: dy / 2)).isEmpty)
+            precondition(gesture.move(chord(count, dx: dx, dy: dy)) == [.gesture(expected)])
+            precondition(gesture.move(chord(count, dx: 2 * dx, dy: 2 * dy)).isEmpty)
+            precondition(gesture.end([1: .zero], at: 0.13).isEmpty)
+            precondition(gesture.end(chord(count), at: 0.2).isEmpty)
+        }
+
+        var gesture = GestureEngine()
+        precondition(gesture.begin(chord(2), at: 0).isEmpty)
+        precondition(gesture.begin([3: CGPoint(x: 90, y: 80)], at: 0.01).isEmpty)
+        precondition(gesture.move(chord(3, dx: 12)).isEmpty)
+        precondition(gesture.begin([4: CGPoint(x: 132, y: 80)], at: 0.02).isEmpty)
+        precondition(gesture.end(chord(4, dx: 72), at: 0.2) == [.gesture(.back)])
+        precondition(gesture.begin(chord(3), at: 1).isEmpty)
+        precondition(gesture.move(chord(3, dx: 60, dy: 60)).isEmpty)
+        precondition(gesture.end(chord(3, dx: 60, dy: 60), at: 1.1).isEmpty)
+        precondition(gesture.begin(chord(4), at: 2).isEmpty)
+        precondition(gesture.move(chord(4, dy: 60)).isEmpty)
+        precondition(gesture.move(chord(4, dx: 90)).isEmpty)
+        precondition(gesture.end(chord(4), at: 2.2).isEmpty)
+        precondition(gesture.begin(chord(3), at: 3).isEmpty)
+        precondition(gesture.move([1: CGPoint(x: 250, y: 80)]).isEmpty)
+        precondition(gesture.end(chord(3), at: 3.2).isEmpty)
+        precondition(gesture.begin(chord(5), at: 4).isEmpty)
+        precondition(gesture.end(chord(5, dx: 80), at: 4.1).isEmpty)
+    }
+
+    private static func testOlderReceiver() {
+        var gesture = GestureEngine(supportsNavigationGestures: false)
+        for count in [3, 4] {
+            precondition(gesture.begin(chord(count), at: 0).isEmpty)
+            precondition(gesture.end(chord(count, dx: 64), at: 0.2).isEmpty)
+        }
+        precondition(gesture.begin(pair(0, 100), at: 1).isEmpty)
+        precondition(gesture.move(pair(0, 140)) == [.scroll(dx: 20, dy: 0)])
+        precondition(gesture.cancel() == [.releaseAll])
+        precondition(!gesture.supportsNavigationGestures)
+        precondition(gesture.begin(chord(2), at: 2).isEmpty)
+        precondition(gesture.end(chord(2), at: 2.1) == [.rightClick])
+        precondition(gesture.begin(pair(0, 100), at: 3).isEmpty)
+        precondition(gesture.move([1: CGPoint(x: 8, y: 0)]) == [.scroll(dx: 4, dy: 0)])
+        precondition(gesture.cancel() == [.releaseAll])
+        precondition(gesture.begin([1: .zero], at: 4).isEmpty)
+        precondition(gesture.move([1: CGPoint(x: 20, y: 0)]) == [.move(dx: 20, dy: 0)])
+        precondition(gesture.begin([2: CGPoint(x: 100, y: 0)], at: 4.1).isEmpty)
+        precondition(gesture.move(pair(21, 101)) == [.scroll(dx: 1, dy: 0)])
     }
 }
