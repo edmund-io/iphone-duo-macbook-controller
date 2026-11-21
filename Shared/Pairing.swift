@@ -4,7 +4,20 @@ import Security
 
 enum DuoNetwork {
     static let serviceType = "_duopad._tcp"
+    static let directServiceType = "_duopad-p2p._tcp"
     static let keyLength = 16
+
+    // Network.framework's .wifi also covers the router interface. These are
+    // the Apple peer-to-peer interfaces observed on the two target devices.
+    static func isDirectInterface(_ interface: NWInterface) -> Bool {
+        interface.type == .wifi && (interface.name.hasPrefix("awdl") || interface.name.hasPrefix("llw"))
+    }
+
+    static func isDirectPath(_ path: NWPath?) -> Bool {
+        guard let path, path.status == .satisfied else { return false }
+        if let interface = path.localEndpoint?.interface { return isDirectInterface(interface) }
+        return !path.availableInterfaces.isEmpty && path.availableInterfaces.allSatisfy(isDirectInterface)
+    }
 
     static func newKey() throws -> Data {
         var bytes = [UInt8](repeating: 0, count: keyLength)

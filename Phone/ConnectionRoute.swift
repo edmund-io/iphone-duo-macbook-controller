@@ -6,6 +6,12 @@ struct ConnectionRoute: Hashable {
     let endpoint: NWEndpoint
     let interface: NWInterface?
 
+    var isDirect: Bool {
+        guard case let .service(_, type, _, _) = endpoint, let interface else { return false }
+        let directService = type.trimmingCharacters(in: CharacterSet(charactersIn: ".")) == DuoNetwork.directServiceType
+        return directService && DuoNetwork.isDirectInterface(interface)
+    }
+
     init(endpoint: NWEndpoint, interface: NWInterface?) {
         if case let .service(name, type, domain, _) = endpoint {
             self.endpoint = .service(name: name, type: type, domain: domain, interface: interface)
@@ -19,6 +25,7 @@ struct ConnectionRoute: Hashable {
 
     func connection(key: Data) -> NWConnection {
         let parameters = DuoNetwork.parameters(key: key)
+        parameters.includePeerToPeer = isDirect
         parameters.requiredInterface = interface
         return NWConnection(to: endpoint, using: parameters)
     }
@@ -35,16 +42,18 @@ struct ConnectionRoute: Hashable {
                 }
             }
         }
-        return found.mapValues { routes in routes.sorted { $0.sortOrder < $1.sortOrder } }
+        return found.mapValues { routes in routes.sorted(by: preferred) }
     }
 
-    private var sortOrder: (Int, Int) {
-        let rank: Int
-        switch interface?.type {
-        case .wiredEthernet: rank = 0
-        case .wifi: rank = 1
-        default: rank = 2
-        }
-        return (rank, interface?.index ?? 0)
+    static func preferred(_ left: ConnectionRoute, _ right: ConnectionRoute) -> Bool {
+        left.sortOrder < right.sortOrder
     }
+
+    var priority: Int {
+        if isWired { return 0 }
+        if isDirect { return 1 }
+        return interface?.type == .wifi ? 2 : 3
+    }
+
+    private var sortOrder: (Int, Int) { (priority, interface?.index ?? 0) }
 }

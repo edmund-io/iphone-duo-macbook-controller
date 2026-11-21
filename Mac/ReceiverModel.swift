@@ -7,6 +7,12 @@ final class ReceiverModel: ObservableObject {
     @Published private(set) var connected = false
     @Published private(set) var pairingKey = ""
     @Published private(set) var accessibility = false
+    @Published var directEnabled = UserDefaults.standard.bool(forKey: "allowDirectWiFi") {
+        didSet {
+            UserDefaults.standard.set(directEnabled, forKey: "allowDirectWiFi")
+            server.setDirectEnabled(directEnabled)
+        }
+    }
 
     private let server = ReceiverServer()
     private let input = MacInput()
@@ -22,6 +28,7 @@ final class ReceiverModel: ObservableObject {
         server.onMessage = { [weak self] message in self?.receive(message) }
         server.onConnectionChange = { [weak self] connected in self?.connectionChanged(connected) }
         server.onStatus = { [weak self] status in self?.status = status }
+        server.setDirectEnabled(directEnabled)
         input.updateDisplays()
         refreshPermission()
         permissionsTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
@@ -92,7 +99,8 @@ final class ReceiverModel: ObservableObject {
     }
 
     private func sendWelcome() {
-        server.send(.welcome(aspectRatio: input.displayAspectRatio, supportsNavigationGestures: true))
+        server.send(.welcome(aspectRatio: input.displayAspectRatio, supportsNavigationGestures: true,
+                             supportsBluetoothAssist: server.canAssistActiveSession ? true : nil))
     }
 
     private func receive(_ message: WireMessage) {

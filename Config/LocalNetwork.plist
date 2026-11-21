@@ -6,7 +6,12 @@
     <true/>
     <key>NSLocalNetworkUsageDescription</key>
     <string>Connect your iPhone Duo and Mac for trackpad, Pencil, and deck controls.</string>
+    <key>NSBluetoothAlwaysUsageDescription</key>
+    <string>When you use direct Wi-Fi, Bluetooth also delivers pointer movement between your paired Duo and Mac.</string>
     <key>NSBonjourServices</key>
-    <array><string>_duopad._tcp</string></array>
+    <array>
+        <string>_duopad._tcp</string>
+        <string>_duopad-p2p._tcp</string>
+    </array>
 </dict>
 </plist>

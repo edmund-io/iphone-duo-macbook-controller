@@ -141,7 +141,8 @@ private struct PadScreen: View {
     private var connectionSymbol: String {
         guard connection.connected else { return "laptopcomputer" }
         switch connection.activeRoute {
-        case "Wi‑Fi": return "wifi"
+        case "Wi‑Fi", "Direct Wi‑Fi": return "wifi"
+        case "Direct Wi‑Fi + Bluetooth": return "antenna.radiowaves.left.and.right"
         case "USB‑C": return "cable.connector"
         default: return "link"
         }
@@ -308,10 +309,22 @@ private struct ConnectionSettings: View {
                     Button("Forget this Mac", role: .destructive) { connection.forget() }
                 }
             }
+            Section {
+                Toggle("Direct Wi-Fi + Bluetooth", isOn: Binding(
+                    get: { connection.directWiFiEnabled },
+                    set: { connection.setDirectWiFiEnabled($0) }
+                ))
+                .accessibilityIdentifier("Direct wireless mode")
+                if let detail = connection.bluetoothStatus {
+                    Text(detail).font(.footnote).foregroundStyle(.secondary)
+                }
+            } footer: {
+                Text("Turn on Allow direct Wi-Fi in the Mac receiver to connect without a router. Bluetooth helps deliver pointer movement. USB-C takes priority when plugged in.")
+            }
             if connection.pairedPeer == nil {
                 Section("Nearby Macs") {
                     if connection.peers.isEmpty {
-                        Text("Allow Local Network access and open Duo Receiver on your Mac. Use a USB-C data cable or join the same Wi-Fi network on both devices.")
+                        Text("Open Duo Receiver on your Mac and allow Local Network access on both devices. Connect by USB-C, shared Wi-Fi, or direct Wi-Fi.")
                             .foregroundStyle(.secondary)
                     } else {
                         Picker("Mac", selection: $peer) {

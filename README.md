@@ -1,10 +1,10 @@
 # iPhone Duo Trackpad
 
-Use an iPhone Duo as a trackpad, a customizable control deck, or an Apple Pencil drawing surface for your Mac. **DuoPad** runs on the phone. **DuoReceiver** lives in the Mac menu bar. Connect with a USB-C data cable at your desk or use the same local Wi-Fi network when untethered.
+Use an iPhone Duo as a trackpad, a customizable control deck, or an Apple Pencil drawing surface for your Mac. **DuoPad** runs on the phone. **DuoReceiver** lives in the Mac menu bar. Connect by USB-C, shared Wi-Fi, or direct device-to-device Wi-Fi with Bluetooth assistance.
 
 ## Privacy and security
 
-DuoPad works on your local network, even without internet access. Your Mac advertises its name on that network with Bonjour so the phone can find it. Input, display proportions, and the Shortcuts list travel directly between the two devices over an encrypted TLS connection. Both devices authenticate with a pairing key stored in Keychain. DuoPad has no accounts, analytics, or cloud relay, and it does not record input or capture your Mac’s screen. A Shortcut you run can contact its own online services.
+DuoPad works locally, even without internet access. Your Mac advertises its name with Bonjour so the phone can find it. Input, display proportions, and the Shortcuts list travel directly between the devices over a TLS connection authenticated with a pairing key stored in Keychain. In direct mode, the devices exchange a temporary Bluetooth encryption key over TLS. Bluetooth carries encrypted copies of ordinary pointer movement. DuoPad has no accounts, analytics, or cloud relay, and it does not record input or capture your Mac’s screen. A Shortcut you run can contact its own online services.
 
 ## Run it
 
@@ -27,9 +27,21 @@ The Duo reconnects when you reopen the app and the saved Mac is available. **For
 
 ### Switching between USB-C and Wi-Fi
 
-DuoPad prefers the cable whenever it can reach the paired receiver over a wired interface. You can leave Wi-Fi on. Unplug the cable to reconnect over shared Wi-Fi. Plug it back in to return to USB-C with the same pairing. Changing connections ends an active drag or Pencil stroke. Lift and touch down again to continue.
+DuoPad prefers the cable whenever it can reach the paired receiver over a wired interface. You can leave Wi-Fi on. When you unplug, DuoPad prefers direct Wi-Fi if you have enabled it and the Mac is available there, then shared Wi-Fi. Plug it back in to return to USB-C with the same pairing. Changing connections ends an active drag or Pencil stroke. Lift and touch down again to continue.
 
-On the folded Duo, the connection button in the sidebar shows the active route. Tap it to see the connection details and saved Mac. On the unfolded Duo, the title shows **USB‑C** or **Wi‑Fi**. In fullscreen, look in the **…** menu. **USB‑C** identifies the phone’s wired network interface, which can also be a USB Ethernet adapter.
+On the folded Duo, the connection button in the sidebar shows the active route. Tap it to see the connection details and saved Mac. On the unfolded Duo, look beside the title for the active route. In fullscreen, look in the **…** menu. **USB‑C** identifies the phone’s wired network interface, which can also be a USB Ethernet adapter.
+
+### Try direct Wi-Fi + Bluetooth
+
+Version 0.6 adds an opt-in mode for nearby devices. It works on networks that prevent the Duo from contacting your Mac through the router.
+
+1. Open the **Duo Receiver** menu on your Mac and turn on **Allow direct Wi-Fi**. Keep Wi-Fi and Bluetooth enabled on both devices.
+2. On the Duo, tap the connection icon, then turn on **Direct Wi-Fi + Bluetooth**. Your saved Mac pairing works across all three connection types. To pair for the first time, choose the Mac here and enter the key from its receiver menu.
+3. Unplug the USB-C cable. The active connection reads **Direct Wi‑Fi** as soon as input is ready. Allow Bluetooth on each device if prompted. **Direct Wi‑Fi + Bluetooth** means both paths are active.
+
+If Bluetooth is unavailable, you can still use the direct Wi-Fi trackpad. Plugging the cable back in selects USB-C. To return to shared Wi-Fi, turn off direct mode on the Duo.
+
+In an unplugged prototype test, Bluetooth reduced cursor pauses over 60 ms from 343 to 10 across three one-minute comparisons with direct Wi-Fi alone. A separate five-minute assisted run still had 68 such pauses. Expect occasional hitches during wireless use.
 
 ## Use it
 
@@ -83,8 +95,9 @@ The checks cover finger handoff, gesture recognition, aspect-fit drawing coordin
 
 | Verification | Result |
 | --- | --- |
-| Xcode 27.2 builds | Version 0.5 built in Release for macOS, iOS devices, and the Duo simulator. The signed iOS build includes the physical Duo in its development profile. |
+| Xcode 27.2 builds | Version 0.6 built in Release for macOS, iOS devices, and the Duo simulator. The signed phone and Mac builds were installed and launched. |
 | Automated input and TLS checks | Passed on macOS. |
+| Direct Wi-Fi + Bluetooth in 0.6 | The unplugged physical Duo and Mac both showed **Direct Wi-Fi + Bluetooth** on the network where the router path had failed. The Mac’s active connection used its peer-to-peer Wi-Fi interface, and the receiver verified the phone’s Bluetooth proof. Automated checks covered duplicate and delayed motion, ordering across control actions, and continued input over Wi-Fi when Bluetooth drops. The timing figures above come from the separate prototype. |
 | Bonjour and pairing | Two processes discovered and paired, rejected a wrong key, and restored the Keychain pairing after relaunch. A disconnect during a drag produced one release. On reconnect to a receiver using the original handshake, the updated phone client continued sending ordinary clicks and withheld navigation actions. |
 | Text selection in TextEdit | Repeated overlapping finger contacts selected the same 122 characters across four lines with either finger lifting first. The production gesture recognizer and receiver produced one mouse-down and one final mouse-up per selection. |
 | Mac navigation | The receiver switched both ways between two temporary fullscreen Spaces and opened Mission Control and App Exposé. Safari and Chrome went back and forward between two pages and zoomed in and out. Preview zoomed a test image from 480 × 220 to 720 × 330 and back. |

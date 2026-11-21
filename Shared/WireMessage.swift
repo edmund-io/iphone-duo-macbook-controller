@@ -34,7 +34,38 @@ enum WireMessage: Codable, Equatable {
     case input(InputAction)
     case media(MediaKey)
     case listShortcuts, runShortcut(String), shortcuts([MacShortcut])
-    case welcome(aspectRatio: Double, supportsNavigationGestures: Bool? = nil)
+    case welcome(aspectRatio: Double, supportsNavigationGestures: Bool? = nil, supportsBluetoothAssist: Bool? = nil)
+    case startBluetoothAssist
+    case bluetoothOffer(service: UUID, key: Data)
+    case bluetoothState(service: UUID, active: Bool)
+    case numberedControl(sequence: UInt64, control: SessionControl)
     case notice(String)
     case ping, pong
+}
+
+/// All phone controls share a sequence so a later pointer sample cannot pass a click or gesture boundary.
+enum SessionControl: Codable, Equatable {
+    case input(InputAction)
+    case media(MediaKey)
+    case listShortcuts
+    case runShortcut(String)
+
+    init?(message: WireMessage) {
+        switch message {
+        case let .input(action): self = .input(action)
+        case let .media(key): self = .media(key)
+        case .listShortcuts: self = .listShortcuts
+        case let .runShortcut(id): self = .runShortcut(id)
+        default: return nil
+        }
+    }
+
+    var message: WireMessage {
+        switch self {
+        case let .input(action): return .input(action)
+        case let .media(key): return .media(key)
+        case .listShortcuts: return .listShortcuts
+        case let .runShortcut(id): return .runShortcut(id)
+        }
+    }
 }

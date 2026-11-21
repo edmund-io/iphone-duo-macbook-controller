@@ -5,6 +5,9 @@ import Network
 final class PeerChannel {
     var onReady: () -> Void = {}
     var onMessage: (WireMessage) -> Void = { _ in }
+    // A receiver with a second input path merges the original wire messages
+    // first, then passes each ordered control to deliverReceived for coalescing.
+    var onWireMessage: ((WireMessage) -> Void)?
     var onClose: (String?) -> Void = { _ in }
     var onRouteChange: (String?) -> Void = { _ in }
     private(set) var routeLabel: String?
@@ -167,7 +170,9 @@ final class PeerChannel {
                     switch message {
                     case .ping: send(.pong)
                     case .pong: break
-                    default: deliverReceived(message)
+                    default:
+                        if let onWireMessage { onWireMessage(message) }
+                        else { deliverReceived(message) }
                     }
                 }
             }

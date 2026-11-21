@@ -8,6 +8,8 @@ final class PadConnection: ObservableObject {
     @Published private(set) var status = "Looking for a Mac…"
     @Published private(set) var connected = false
     @Published private(set) var activeRoute: String?
+    @Published private(set) var directWiFiEnabled = UserDefaults.standard.bool(forKey: "directWiFiEnabled")
+    @Published private(set) var bluetoothStatus: String?
     @Published private(set) var supportsNavigationGestures = false
     @Published private(set) var aspectRatio = 16.0 / 10.0
     @Published private(set) var shortcuts: [MacShortcut] = []
@@ -24,12 +26,19 @@ final class PadConnection: ObservableObject {
         let id = UUID()
         let pairing: Pairing
         let route: ConnectionRoute
+        let socket: NWConnection
         let channel: PeerChannel
+        var numbered = false
+        var nextSequence: UInt64 = 0
+        var holdingPointer = false
+        var bluetooth: BluetoothMotionPeripheral?
+        var bluetoothConfirmed = false
 
         init(pairing: Pairing, route: ConnectionRoute) {
             self.pairing = pairing
             self.route = route
-            self.channel = PeerChannel(route.connection(key: pairing.key))
+            self.socket = route.connection(key: pairing.key)
+            self.channel = PeerChannel(socket)
         }
     }
 
@@ -39,14 +48,19 @@ final class PadConnection: ObservableObject {
     private var active = false
     private var reconnectEnabled = true
     private var routes: [String: [ConnectionRoute]] = [:]
-    private var browser: NWBrowser?
+    private enum Discovery: Hashable {
+        case standard, direct
+    }
+
+    private var browsers: [Discovery: NWBrowser] = [:]
+    private var discoveries: [Discovery: [String: [ConnectionRoute]]] = [:]
     private var session: Session?
     private var trial: Session?
     private var failedRoutes: Set<ConnectionRoute> = []
-    private var browseRetry: DispatchWorkItem?
+    private var browseRetries: [Discovery: DispatchWorkItem] = [:]
     private var peerRetry: DispatchWorkItem?
     private var handshakeTimeout: DispatchWorkItem?
-    private var browseDelay: TimeInterval = 1
+    private var browseDelays: [Discovery: TimeInterval] = [:]
     private var peerDelay: TimeInterval = 1
 
     private var target: Pairing? { manualPairing ?? (reconnectEnabled ? stored : nil) }
@@ -56,7 +70,7 @@ final class PadConnection: ObservableObject {
         guard !active else { return }
         active = true
         reconnectEnabled = true
-        browseDelay = 1
+        browseDelays = [:]
         peerDelay = 1
         if !loadedPairing {
             do {
@@ -69,16 +83,30 @@ final class PadConnection: ObservableObject {
                 notice = "Couldn’t read the saved Mac pairing. You can pair again."
             }
         }
-        startBrowser()
+        startBrowser(.standard)
+        updateDirectDiscovery()
+    }
+
+    func setDirectWiFiEnabled(_ enabled: Bool) {
+        guard enabled != directWiFiEnabled else { return }
+        directWiFiEnabled = enabled
+        UserDefaults.standard.set(enabled, forKey: "directWiFiEnabled")
+        if !enabled {
+            stopBrowser(.direct)
+            discoveries.removeValue(forKey: .direct)
+            refreshRoutes()
+            if let trial, trial.route.isDirect { ended(trial, reason: nil) }
+            if let session, session.route.isDirect { ended(session, reason: nil) }
+        }
+        updateDirectDiscovery()
+        selectRoute()
     }
 
     func stop() {
         active = false
-        browseRetry?.cancel()
-        browseRetry = nil
-        let oldBrowser = browser
-        browser = nil
-        oldBrowser?.cancel()
+        stopBrowser(.standard)
+        stopBrowser(.direct)
+        discoveries.removeAll()
         resetConnections()
         routes = [:]
         peers = []
@@ -122,52 +150,103 @@ final class PadConnection: ObservableObject {
         case .input(.gesture) where !supportsNavigationGestures:
             return
         case .input, .media, .listShortcuts, .runShortcut:
-            session.channel.send(message)
+            guard session.numbered, let control = SessionControl(message: message) else {
+                session.channel.send(message)
+                return
+            }
+            let sequence = session.nextSequence
+            guard sequence < UInt64.max else {
+                ended(session, reason: "Starting a new input session.")
+                return
+            }
+            session.nextSequence += 1
+            session.channel.send(.numberedControl(sequence: sequence, control: control))
+            switch message {
+            case let .input(.move(dx, dy)) where !session.holdingPointer:
+                session.bluetooth?.send(sequence: sequence, dx: dx, dy: dy)
+            case .input(.dragBegin), .input(.pencilDown): session.holdingPointer = true
+            case .input(.dragEnd), .input(.pencilUp), .input(.releaseAll): session.holdingPointer = false
+            default: break
+            }
         default:
             break
         }
     }
 
-    private func startBrowser() {
-        guard active, browser == nil else { return }
+    /// The ordinary browser keeps watching for a cable. Peer-to-peer discovery is only needed
+    /// to find a direct session; stop it during use to avoid competing with pointer traffic.
+    private func updateDirectDiscovery() {
+        if active, directWiFiEnabled, session?.route.isWired != true, session?.route.isDirect != true,
+           trial?.route.isDirect != true {
+            startBrowser(.direct)
+        } else {
+            stopBrowser(.direct)
+        }
+    }
+
+    private func stopBrowser(_ kind: Discovery) {
+        browseRetries.removeValue(forKey: kind)?.cancel()
+        let previous = browsers.removeValue(forKey: kind)
+        previous?.cancel()
+    }
+
+    private func refreshRoutes() {
+        let ordinary = discoveries[.standard] ?? [:]
+        let direct = discoveries[.direct] ?? [:]
+        routes = ordinary.merging(direct) { $0 + $1 }.mapValues { $0.sorted(by: ConnectionRoute.preferred) }
+        peers = routes.keys.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+        if let target { failedRoutes.formIntersection(routes[target.peer] ?? []) }
+    }
+
+    private func startBrowser(_ kind: Discovery) {
+        guard active, browsers[kind] == nil, browseRetries[kind] == nil else { return }
         if session == nil && trial == nil { status = discoveryStatus }
-        let newBrowser = NWBrowser(for: .bonjour(type: DuoNetwork.serviceType, domain: "local."), using: .tcp)
-        browser = newBrowser
+        let parameters = NWParameters.tcp
+        parameters.includePeerToPeer = kind == .direct
+        let serviceType = kind == .direct ? DuoNetwork.directServiceType : DuoNetwork.serviceType
+        let newBrowser = NWBrowser(for: .bonjour(type: serviceType, domain: "local."), using: parameters)
+        browsers[kind] = newBrowser
         newBrowser.browseResultsChangedHandler = { [weak self, weak newBrowser] results, _ in
-            guard let self, let newBrowser, self.browser === newBrowser else { return }
-            self.routes = ConnectionRoute.discovered(in: results)
-            self.peers = self.routes.keys.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
-            if let target = self.target {
-                self.failedRoutes.formIntersection(self.routes[target.peer] ?? [])
+            guard let self, let newBrowser, self.browsers[kind] === newBrowser else { return }
+            var found = ConnectionRoute.discovered(in: results)
+            if kind == .direct {
+                found = found.compactMapValues { routes in
+                    let direct = routes.filter(\.isDirect)
+                    return direct.isEmpty ? nil : direct
+                }
             }
+            self.discoveries[kind] = found
+            self.refreshRoutes()
             if self.session == nil && self.trial == nil && self.peerRetry == nil && self.reconnectEnabled {
                 self.status = self.discoveryStatus
             }
             self.selectRoute()
         }
         newBrowser.stateUpdateHandler = { [weak self, weak newBrowser] state in
-            guard let self, let newBrowser, self.browser === newBrowser else { return }
+            guard let self, let newBrowser, self.browsers[kind] === newBrowser else { return }
             switch state {
             case .ready:
-                self.browseDelay = 1
+                self.browseDelays[kind] = 1
                 if self.session == nil && self.trial == nil && self.reconnectEnabled { self.status = self.discoveryStatus }
             case .waiting(let error):
                 if self.session == nil && self.trial == nil {
                     self.status = "Discovery is waiting. Check the connection and Local Network permission. \(error.localizedDescription)"
                 }
             case .failed(let error):
-                self.browser = nil
+                self.browsers.removeValue(forKey: kind)
                 newBrowser.cancel()
-                self.routes = [:]
-                self.peers = []
+                self.discoveries.removeValue(forKey: kind)
+                self.refreshRoutes()
                 if self.session == nil { self.status = "Retrying discovery. \(error.localizedDescription)" }
                 let retry = DispatchWorkItem { [weak self] in
-                    self?.browseRetry = nil
-                    self?.startBrowser()
+                    guard let self else { return }
+                    self.browseRetries.removeValue(forKey: kind)
+                    if kind == .direct { self.updateDirectDiscovery() } else { self.startBrowser(.standard) }
                 }
-                self.browseRetry = retry
-                DispatchQueue.main.asyncAfter(deadline: .now() + self.browseDelay, execute: retry)
-                self.browseDelay = min(self.browseDelay * 2, 30)
+                self.browseRetries[kind] = retry
+                let delay = self.browseDelays[kind] ?? 1
+                DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: retry)
+                self.browseDelays[kind] = min(delay * 2, 30)
             default:
                 break
             }
@@ -182,13 +261,23 @@ final class PadConnection: ObservableObject {
 
     /// Try each available interface once before backoff. A failed USB probe leaves an active Wi-Fi session usable.
     private func selectRoute(lastError: String? = nil) {
-        guard active, trial == nil, let target else { return }
+        guard active, let target else { return }
         var candidates = routes[target.peer] ?? []
         if let session {
             guard !session.route.isWired && activeRoute != "USB‑C" else { return }
-            candidates = candidates.filter(\.isWired)
+            candidates = candidates.filter { $0.isWired || ($0.isDirect && !session.route.isDirect) }
         }
-        if let route = candidates.first(where: { !failedRoutes.contains($0) }) {
+        let preferred = candidates.first { !failedRoutes.contains($0) }
+        if let pending = trial {
+            // A direct advertisement can arrive while a router that isolates clients is still
+            // timing out. Promote the better route as soon as it is discovered.
+            guard let preferred, preferred.priority < pending.route.priority else { return }
+            trial = nil
+            handshakeTimeout?.cancel()
+            handshakeTimeout = nil
+            pending.channel.close()
+        }
+        if let route = preferred {
             cancelPeerRetry()
             connect(target, route: route)
         } else if manualPairing != nil {
@@ -214,17 +303,32 @@ final class PadConnection: ObservableObject {
         if session == nil { status = "Connecting to \(pairing.peer)…" }
         let next = Session(pairing: pairing, route: route)
         trial = next
+        updateDirectDiscovery()
         next.channel.onMessage = { [weak self, weak next] message in
             guard let self, let next, self.trial === next || self.session === next else { return }
             switch message {
-            case .welcome(let ratio, let supportsGestures):
+            case .welcome(let ratio, let supportsGestures, let supportsBluetooth):
                 guard ratio.isFinite, ratio > 0 else {
                     self.ended(next, reason: "The Mac sent an invalid display size.")
                     return
                 }
+                if next.route.isDirect, !DuoNetwork.isDirectPath(next.socket.currentPath) {
+                    self.ended(next, reason: "Direct Wi-Fi is unavailable.")
+                    return
+                }
                 self.aspectRatio = ratio
                 self.supportsNavigationGestures = supportsGestures == true
-                if self.trial === next { self.accept(next) }
+                if self.trial === next {
+                    next.numbered = next.route.isDirect && supportsBluetooth == true
+                    self.accept(next)
+                }
+            case let .bluetoothOffer(service, key) where self.session === next && next.numbered:
+                self.startBluetooth(on: next, service: service, rawKey: key)
+            case let .bluetoothState(service, enabled) where self.session === next && next.bluetooth?.serviceID == service:
+                next.bluetoothConfirmed = enabled && next.bluetooth?.hasAuthenticatedSubscriber == true
+                if next.bluetoothConfirmed { self.bluetoothStatus = "Bluetooth is assisting pointer movement." }
+                else if next.bluetooth?.hasAuthenticatedSubscriber == true { self.bluetoothStatus = "Waiting for the Mac’s Bluetooth connection…" }
+                self.displayRoute(next)
             case .shortcuts(let items) where self.session === next:
                 self.shortcuts = items
             case .notice(let text) where self.session === next:
@@ -235,8 +339,8 @@ final class PadConnection: ObservableObject {
         }
         next.channel.onRouteChange = { [weak self, weak next] label in
             guard let self, let next, self.session === next else { return }
-            if let label {
-                self.activeRoute = label
+            if label != nil {
+                self.displayRoute(next)
             } else {
                 self.ended(next, reason: "The active network path is unavailable.")
             }
@@ -261,8 +365,10 @@ final class PadConnection: ObservableObject {
         trial = nil
         let previous = session
         session = next
+        previous?.bluetooth?.stop()
         previous?.channel.close()
-        activeRoute = next.channel.routeLabel
+        bluetoothStatus = nil
+        displayRoute(next)
         connected = true
         reconnectEnabled = true
         peerDelay = 1
@@ -279,7 +385,12 @@ final class PadConnection: ObservableObject {
         stored = next.pairing
         loadedPairing = true
         if next.route.isWired { failedRoutes.removeAll() }
-        next.channel.send(.listShortcuts)
+        if next.numbered {
+            bluetoothStatus = "Starting Bluetooth assistance…"
+            next.channel.send(.startBluetoothAssist)
+        }
+        send(.listShortcuts)
+        updateDirectDiscovery()
         selectRoute()
     }
 
@@ -294,7 +405,9 @@ final class PadConnection: ObservableObject {
             clearSession()
             cancelPeerRetry()
             peerDelay = 1
-            if trial == nil { failedRoutes.insert(ended.route) }
+            if trial == nil, routes[ended.pairing.peer]?.contains(ended.route) == true {
+                failedRoutes.insert(ended.route)
+            }
         } else {
             return
         }
@@ -304,7 +417,31 @@ final class PadConnection: ObservableObject {
                 ? "Reconnecting to \(ended.pairing.peer)…"
                 : "Retrying \(ended.pairing.peer). If its pairing key changed, forget this Mac and pair again."
         }
+        updateDirectDiscovery()
         selectRoute(lastError: reason)
+    }
+
+    private func startBluetooth(on next: Session, service: UUID, rawKey: Data) {
+        guard let key = BluetoothAssistKey(data: rawKey), next.bluetooth?.serviceID != service else { return }
+        next.bluetooth?.stop()
+        next.bluetoothConfirmed = false
+        let peripheral = BluetoothMotionPeripheral(serviceID: service, key: key) { [weak self, weak next] status in
+            guard let self, let next, self.session === next, next.bluetooth?.serviceID == service else { return }
+            self.bluetoothStatus = status
+            next.bluetoothConfirmed = false
+            self.displayRoute(next)
+        }
+        next.bluetooth = peripheral
+        displayRoute(next)
+        peripheral.start()
+    }
+
+    private func displayRoute(_ current: Session) {
+        if current.route.isDirect {
+            activeRoute = current.bluetoothConfirmed ? "Direct Wi‑Fi + Bluetooth" : "Direct Wi‑Fi"
+        } else {
+            activeRoute = current.channel.routeLabel
+        }
     }
 
     private func cancelPeerRetry() {
@@ -313,7 +450,9 @@ final class PadConnection: ObservableObject {
     }
 
     private func clearSession() {
+        session?.bluetooth?.stop()
         session = nil
+        bluetoothStatus = nil
         connected = false
         activeRoute = nil
         supportsNavigationGestures = false

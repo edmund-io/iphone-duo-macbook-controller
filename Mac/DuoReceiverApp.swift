@@ -35,6 +35,7 @@ private struct ReceiverPanel: View {
             Text(model.status)
                 .font(.callout)
                 .fixedSize(horizontal: false, vertical: true)
+            Toggle("Allow direct Wi-Fi", isOn: $model.directEnabled)
             Divider()
             if !model.accessibility {
                 Text("Allow Accessibility so the Duo can control your pointer and media keys.")
