@@ -12,6 +12,18 @@ private enum PadSheet: String, Identifiable {
     var id: Self { self }
 }
 
+private struct PadLayout<Content: View>: View {
+    @Environment(\.toolbarVerticalEdge) private var toolbarEdge
+    @ViewBuilder let content: (_ wide: Bool, _ usesSidebar: Bool) -> Content
+
+    var body: some View {
+        GeometryReader { proxy in
+            let wide = proxy.size.width >= 600 && proxy.size.height >= 500
+            content(wide, !wide && toolbarEdge != nil)
+        }
+    }
+}
+
 private struct PadScreen: View {
     @StateObject private var connection = PadConnection()
     @Environment(\.scenePhase) private var scene
@@ -74,19 +86,18 @@ private struct PadScreen: View {
 
     private var standardLayout: some View {
         NavigationStack {
-            GeometryReader { proxy in
-                let wide = proxy.size.width >= 600 && proxy.size.height >= 500
+            PadLayout { wide, usesSidebar in
                 VStack(spacing: 10) {
-                    HStack(spacing: 12) {
-                        Picker("Input mode", selection: $mode) {
-                            Text("Trackpad").tag(PadMode.trackpad)
-                            Text("Pencil").tag(PadMode.pencil)
-                        }
-                        .pickerStyle(.segmented)
-                        .frame(maxWidth: wide ? 360 : .infinity)
-                        Spacer(minLength: 0)
-                        if !wide {
-                            Button("Controls", systemImage: "square.grid.2x2") { sheet = .controls }
+                    if !usesSidebar {
+                        HStack(spacing: 12) {
+                            Picker("Input mode", selection: $mode) {
+                                Text("Trackpad").tag(PadMode.trackpad)
+                                Text("Pencil").tag(PadMode.pencil)
+                            }
+                            .pickerStyle(.segmented)
+                            .frame(maxWidth: wide ? 360 : .infinity)
+                            Spacer(minLength: 0)
+                            if !wide { controlsButton }
                         }
                     }
                     surface
@@ -94,29 +105,56 @@ private struct PadScreen: View {
                 }
                 .padding(.horizontal, 12)
                 .padding(.bottom, 6)
-            }
-            .navigationTitle(connection.activeRoute.map { "Duo Pad · \($0)" } ?? "Duo Pad")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button {
-                        sheet = .connection
-                    } label: {
-                        Image(systemName: connection.connected ? "link" : "laptopcomputer")
+                .navigationTitle(usesSidebar ? "" : connection.activeRoute.map { "Duo Pad · \($0)" } ?? "Duo Pad")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .topBarLeading) {
+                        Button("Mac connection", systemImage: connectionSymbol) { sheet = .connection }
+                            .accessibilityLabel("\(connectionDescription). Connection settings")
+                            .accessibilityIdentifier("Mac connection")
                     }
-                    .accessibilityLabel("\(connectionDescription). Connection settings")
-                    .accessibilityIdentifier("Mac connection")
-                }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Menu {
-                        Button("Enter Fullscreen", systemImage: "arrow.up.left.and.arrow.down.right") { fullscreen = true }
-                        Button("Gesture guide", systemImage: "hand.draw") { sheet = .guide }
-                        Toggle("Haptic feedback", systemImage: "waveform", isOn: $haptics)
-                    } label: { Image(systemName: "ellipsis.circle") }
-                    .accessibilityLabel("Options")
+                    if usesSidebar {
+                        ToolbarItem(placement: .topBarTrailing) {
+                            Button(mode == .trackpad ? "Switch to Pencil" : "Switch to Trackpad",
+                                   systemImage: mode == .trackpad ? "hand.point.up.left" : "applepencil") {
+                                mode = mode == .trackpad ? .pencil : .trackpad
+                            }
+                            .accessibilityLabel("Input mode, \(mode.rawValue)")
+                            .accessibilityHint(mode == .trackpad ? "Switch to Pencil" : "Switch to Trackpad")
+                            .accessibilityIdentifier("Input mode")
+                        }
+                        .visibilityPriority(.high)
+                        ToolbarItem(placement: .topBarTrailing) { controlsButton }
+                            .visibilityPriority(.high)
+                        ToolbarOverflowMenu { options }
+                    } else {
+                        ToolbarItem(placement: .topBarTrailing) {
+                            Menu { options } label: { Image(systemName: "ellipsis.circle") }
+                                .accessibilityLabel("Options")
+                        }
+                    }
                 }
             }
         }
+    }
+
+    private var connectionSymbol: String {
+        guard connection.connected else { return "laptopcomputer" }
+        switch connection.activeRoute {
+        case "Wi‑Fi": return "wifi"
+        case "USB‑C": return "cable.connector"
+        default: return "link"
+        }
+    }
+
+    private var controlsButton: some View {
+        Button("Controls", systemImage: "square.grid.2x2") { sheet = .controls }
+    }
+
+    @ViewBuilder private var options: some View {
+        Button("Enter Fullscreen", systemImage: "arrow.up.left.and.arrow.down.right") { fullscreen = true }
+        Button("Gesture guide", systemImage: "hand.draw") { sheet = .guide }
+        Toggle("Haptic feedback", systemImage: "waveform", isOn: $haptics)
     }
 
     private var dock: some View {

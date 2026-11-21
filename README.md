@@ -29,7 +29,7 @@ The Duo reconnects when you reopen the app and the saved Mac is available. **For
 
 DuoPad prefers the cable whenever it can reach the paired receiver over a wired interface. You can leave Wi-Fi on. Unplug the cable to reconnect over shared Wi-Fi. Plug it back in to return to USB-C with the same pairing. Changing connections ends an active drag or Pencil stroke. Lift and touch down again to continue.
 
-Look beside **Duo Pad** in the title bar for **USB‑C** or **Wi‑Fi**. You can also see the active route in connection settings or the fullscreen **…** menu. **USB‑C** identifies the phone’s wired network interface, which can also be a USB Ethernet adapter.
+On the folded Duo, the connection button in the sidebar shows the active route. Tap it to see the connection details and saved Mac. On the unfolded Duo, the title shows **USB‑C** or **Wi‑Fi**. In fullscreen, look in the **…** menu. **USB‑C** identifies the phone’s wired network interface, which can also be a USB Ethernet adapter.
 
 ## Use it
 
@@ -50,9 +50,9 @@ For a long text selection, place your second finger before lifting the first. It
 
 During a touch, DuoPad requests the display’s highest supported refresh rate. Two-finger scrolling follows your fingers and stops on lift. Pinching uses the frontmost app’s zoom shortcuts, so Safari, Chrome, and Preview each choose the size of a zoom step.
 
-Open **Options → Gesture guide** for the gestures on the Duo. **Haptic feedback** can be toggled from Options. Folding, switching modes, backgrounding, or losing the connection ends held input. A silent network loss is detected after about four seconds.
+**Folded layout.** The trackpad extends to the top of the content area. Tap the hand or Pencil in the native sidebar to switch modes, or tap the grid for **Controls**. Open the sidebar’s **…** menu for **Enter Fullscreen**, **Gesture guide**, and **Haptic feedback**. On the unfolded Duo these actions are in **Options**. Folding, switching modes, backgrounding, or losing the connection ends held input. A silent network loss is detected after about four seconds.
 
-**Control deck.** On the unfolded Duo, swipe across the single row beneath the input surface to reach additional buttons. In a narrow window tap **Controls**. Use **Edit** to add or remove playback, track, volume, mute, or saved Mac Shortcut buttons. Selections survive relaunches. After creating a workflow in the Mac Shortcuts app, tap **Refresh shortcuts**. Workflows that require interaction can prompt on the Mac. Media buttons follow macOS routing to the active player or output. [Shortcuts command-line guide](https://support.apple.com/guide/shortcuts-mac/run-shortcuts-from-the-command-line-apd455c82f02/mac)
+**Control deck.** On the unfolded Duo, swipe across the single row beneath the input surface to reach additional buttons. On the folded Duo, open **Controls → Edit**. Add or remove playback, track, volume, mute, or saved Mac Shortcut buttons. Selections survive relaunches. After creating a workflow in the Mac Shortcuts app, tap **Refresh shortcuts**. Workflows that require interaction can prompt on the Mac. Media buttons follow macOS routing to the active player or output. [Shortcuts command-line guide](https://support.apple.com/guide/shortcuts-mac/run-shortcuts-from-the-command-line-apd455c82f02/mac)
 
 **Fullscreen.** Choose **Enter Fullscreen** from Options. The trackpad or Pencil surface fills the area above the bottom controls. The menu at the trailing end stays in reach as you scroll the row, including when your deck is empty. Use it to switch modes, edit controls, or exit fullscreen. DuoPad remembers the choice when you reopen it.
 
@@ -83,7 +83,7 @@ The checks cover finger handoff, gesture recognition, aspect-fit drawing coordin
 
 | Verification | Result |
 | --- | --- |
-| Xcode 27.2 builds | Version 0.4 built for macOS, the physical iOS 27.2 Duo, and the iOS simulator. |
+| Xcode 27.2 builds | Version 0.5 built in Release for macOS, iOS devices, and the Duo simulator. The signed iOS build includes the physical Duo in its development profile. |
 | Automated input and TLS checks | Passed on macOS. |
 | Bonjour and pairing | Two processes discovered and paired, rejected a wrong key, and restored the Keychain pairing after relaunch. A disconnect during a drag produced one release. On reconnect to a receiver using the original handshake, the updated phone client continued sending ordinary clicks and withheld navigation actions. |
 | Text selection in TextEdit | Repeated overlapping finger contacts selected the same 122 characters across four lines with either finger lifting first. The production gesture recognizer and receiver produced one mouse-down and one final mouse-up per selection. |
@@ -95,12 +95,13 @@ The checks cover finger handoff, gesture recognition, aspect-fit drawing coordin
 | Media | The event tests cover all six media keys. In the authorized test host, two system Play / pause events paused and resumed a dedicated silent player. macOS identified the test player as the active destination before both presses. |
 | Duo simulator input | On iOS 27.2, the paired app sent single, double and two-finger secondary clicks, a complete drag, a media command and a selected shortcut to a test receiver. Relaunch restored the pairing and deck. Fingers produced no input in Pencil mode. |
 | Duo simulator layout | In fullscreen, the pad occupied the full 951-point width of the unfolded display. The menu stayed accessible with an empty deck and stayed fixed while an overflowing row scrolled. Rotation retained the bottom row. On the folded display, fullscreen retained its menu and the normal layout opened the Controls sheet. Relaunch restored fullscreen and pairing. |
+| Folded sidebar in 0.5 | On the iOS 27.2 Duo simulator, the touchable pad grew from 358 × 515 to 358 × 614 points in portrait (+19% area) and from 570 × 303 to 570 × 402 in landscape (+33%). Mode switching, connection settings, Controls, the gesture guide, haptics, and fullscreen all worked at the largest accessibility text size. The Pencil field retained the test display’s 1.6:1 aspect ratio. Folding mid-drag produced one release, and the next tap clicked normally. |
 | Physical Duo | DuoPad 0.4 (build 4) installed and launched on the iOS 27.2 phone. The running Mac receiver showed an established connection on the direct USB interface with Wi-Fi enabled. Haptic feel and strokes with a physical USB-C Apple Pencil await hands-on confirmation. |
 | Input response over Wi-Fi | A test on the physical Duo replayed the same slow movements in versions 0.2 and 0.3. Median time from movement onset until the Mac generated its first input event and acknowledged it back to the phone fell from 76.8 to 35.0 ms for the pointer, 77.7 to 35.0 ms for scrolling, and 119.2 to 77.5 ms for pinch zoom. Each median covers 12 trials at 120 scripted samples per second. Screen rendering and physical finger motion are outside this measurement. |
 | Wi-Fi jitter | Both versions saw occasional gaps close to 100 ms between updates. Version 0.3 combines compatible cursor or scroll samples that arrive together after a gap and preserves their total distance. Drag and Pencil samples keep their individual positions. |
 | USB-C and Wi-Fi cadence | On the same physical Duo and MacBook, a 120 Hz test stream over two direct USB interfaces delivered 2,400 updates with a maximum gap of 12.8 ms. Over router Wi-Fi, TCP and UDP both paused on the same 19 updates in ten seconds. These figures measure arrival at the Mac. |
 | Automatic route selection | With USB and Wi-Fi both available, the physical Duo chose USB. An isolated receiver withdrew and restored its wired service while the cable stayed plugged in. The phone switched from Wi-Fi to USB, back to Wi-Fi, then back to USB using the same pairing. Each handoff released one held drag. Two unreachable wired routes at startup delayed Wi-Fi by 4.1 seconds. When Wi-Fi was already active, probing those routes kept the current drag and controls working. |
-| Route display | Simulator UI checks with both route values verified the title, the accessible connection button, connection settings, and the fullscreen menu. |
+| Route display in 0.4 | Simulator UI checks with both route values verified the title, the accessible connection button, connection settings, and the fullscreen menu. |
 
 ### Hardware checks
 
