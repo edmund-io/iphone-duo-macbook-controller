@@ -21,9 +21,9 @@ You need Xcode 27.2 or later, a Mac running macOS 26 or later for the receiver, 
 2. In Xcode, select **DuoReceiver → My Mac** and press **⌘R**. Look for the mouse icon in the menu bar. Choose **Allow Accessibility…** and enable DuoReceiver in **System Settings → Privacy & Security → Accessibility** so it can send pointer, keyboard, and media events. Allow Local Network access when prompted.
 3. Connect and unlock the Duo, trust the Mac, and enable **Settings → Privacy & Security → Developer Mode**. Follow the phone’s restart and confirmation prompts. In Xcode, choose your Apple development team under the targets’ **Signing & Capabilities**. If Xcode requests a unique bundle ID, change it on the affected target.
 4. Select **DuoPad → your iPhone Duo** and press **⌘R**. Allow Local Network access on the phone. After installation you can launch both apps directly.
-5. Connect the Duo to the Mac with a USB-C data cable or join the same Wi-Fi network on both devices. In the Mac receiver menu, choose **Copy key** or **Show pairing key**. On the Duo, tap **Choose Mac**, select the receiver, and paste or type the full key. Tap **Pair with Mac**, then **Done**. Universal Clipboard works if enabled on both devices.
+5. Connect the Duo to the Mac with a USB-C data cable or join the same Wi-Fi network on both devices. In the Mac receiver menu, choose **Copy key** or **Show pairing key**. On the Duo, tap **Choose Mac**, select the receiver, and paste or type the full key. Tap **Pair with Mac**. The trackpad opens when pairing succeeds. Universal Clipboard works if enabled on both devices.
 
-The Duo reconnects when you reopen the app and the saved Mac is available. **Forget this Mac** clears the phone’s pairing. **Forget pairing** on the receiver disconnects the session and generates a new random key.
+For daily use, leave Duo Receiver running and open DuoPad. It remembers your Mac, pairing key, and direct Wi-Fi preference. If the Mac is asleep or out of range, leave DuoPad open. It reconnects when the receiver becomes reachable and shows the trackpad automatically. Bluetooth assistance rejoins in the background if enabled. To clear the saved pairing, use **Forget this Mac** on the phone. **Forget pairing** on the receiver generates a new key.
 
 ### Switching between USB-C and Wi-Fi
 
@@ -42,6 +42,8 @@ Version 0.6 adds an opt-in mode for nearby devices. It works on networks that pr
 If Bluetooth is unavailable, you can still use the direct Wi-Fi trackpad. Plugging the cable back in selects USB-C. To return to shared Wi-Fi, turn off direct mode on the Duo.
 
 In an unplugged prototype test, Bluetooth reduced cursor pauses over 60 ms from 343 to 10 across three one-minute comparisons with direct Wi-Fi alone. A separate five-minute assisted run still had 68 such pauses. Expect occasional hitches during wireless use.
+
+In that five-minute run, Wi-Fi delivered the first copy of 75.5% of the 36,000 movements, and Bluetooth delivered 24.5% first. The 99th-percentile gap between movements available in order was 33.6 ms using both streams and 59.8 ms using only the Bluetooth arrivals from the same trace. Standalone Bluetooth with Wi-Fi disabled has yet to be benchmarked.
 
 ## Use it
 
@@ -95,10 +97,11 @@ The checks cover finger handoff, gesture recognition, aspect-fit drawing coordin
 
 | Verification | Result |
 | --- | --- |
-| Xcode 27.2 builds | Version 0.6 built in Release for macOS, iOS devices, and the Duo simulator. The signed phone and Mac builds were installed and launched. |
+| Xcode 27.2 builds | Version 0.6.1 built in Release for macOS, iOS devices, and the Duo simulator. The signed phone build connected to the existing 0.6 Mac receiver. |
 | Automated input and TLS checks | Passed on macOS. |
 | Direct Wi-Fi + Bluetooth in 0.6 | The unplugged physical Duo and Mac both showed **Direct Wi-Fi + Bluetooth** on the network where the router path had failed. The Mac’s active connection used its peer-to-peer Wi-Fi interface, and the receiver verified the phone’s Bluetooth proof. Automated checks covered duplicate and delayed motion, ordering across control actions, and continued input over Wi-Fi when Bluetooth drops. The timing figures above come from the separate prototype. |
 | Bonjour and pairing | Two processes discovered and paired, rejected a wrong key, and restored the Keychain pairing after relaunch. A disconnect during a drag produced one release. On reconnect to a receiver using the original handshake, the updated phone client continued sending ordinary clicks and withheld navigation actions. |
+| Auto-connect in 0.6.1 | Three cold launches on the physical Duo restored the existing pairing over USB-C in 0.55–0.57 seconds from the launch request to the Mac receiver showing the connection. After unplugging, the receiver confirmed direct Wi-Fi and then Bluetooth. Closing and reopening DuoPad wirelessly returned to the trackpad without opening settings or entering a key. Automated checks covered reopening with a 0.6 pairing, retrying after a temporary Keychain lock, and trying the last successful direct interface before discovery finishes. |
 | Text selection in TextEdit | Repeated overlapping finger contacts selected the same 122 characters across four lines with either finger lifting first. The production gesture recognizer and receiver produced one mouse-down and one final mouse-up per selection. |
 | Mac navigation | The receiver switched both ways between two temporary fullscreen Spaces and opened Mission Control and App Exposé. Safari and Chrome went back and forward between two pages and zoomed in and out. Preview zoomed a test image from 480 × 220 to 720 × 330 and back. |
 | Touch rings | On the iOS 27.2 Duo simulator, controlled UIKit contacts produced one ring per finger during single- and multi-touch input. The rings followed movement, adapted to light and dark appearances, and faded over 120 ms. Enabling the system’s Reduce Motion setting removed each lifted ring immediately. Rapid touch reuse, cancellation, resizing the surface, and switching to Pencil all cleared the expected rings. |

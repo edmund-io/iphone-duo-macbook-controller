@@ -21,6 +21,17 @@ struct ConnectionRoute: Hashable {
         self.interface = interface
     }
 
+    /// Resolve the saved Bonjour name on the last successful peer interface while browsing for other routes.
+    static func previousDirect(peer: String, interfaceName: String) -> ConnectionRoute? {
+        // The Network overlay resolves an IPv6 zone ID to the current NWInterface. Only
+        // the interface is reused; Bonjour supplies the Mac's current address and port.
+        guard let scope = IPv6Address("::%\(interfaceName)")?.interface,
+              DuoNetwork.isDirectInterface(scope) else { return nil }
+        let endpoint = NWEndpoint.service(name: peer, type: DuoNetwork.directServiceType,
+                                          domain: "local.", interface: scope)
+        return ConnectionRoute(endpoint: endpoint, interface: scope)
+    }
+
     var isWired: Bool { interface?.type == .wiredEthernet }
 
     func connection(key: Data) -> NWConnection {

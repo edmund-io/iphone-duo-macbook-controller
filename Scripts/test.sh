@@ -12,3 +12,6 @@ xcrun swiftc Shared/WireMessage.swift Shared/BluetoothAssist.swift Tests/AssistT
 "$output/assist"
 xcrun swiftc Shared/*.swift Mac/BluetoothMotionReceiver.swift Mac/ReceiverServer.swift Phone/ConnectionRoute.swift Tests/TransportTests.swift -o "$output/transport"
 "$output/transport"
+xcrun swiftc Shared/WireMessage.swift Shared/BluetoothAssist.swift Shared/PeerChannel.swift Phone/ConnectionRoute.swift \
+    Phone/BluetoothMotionPeripheral.swift Phone/PadConnection.swift Tests/ReconnectTests.swift -o "$output/reconnect"
+"$output/reconnect" -directWiFiEnabled YES

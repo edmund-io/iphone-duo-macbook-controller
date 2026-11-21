@@ -39,7 +39,7 @@ private struct PadScreen: View {
     }
 
     private var connectionDescription: String {
-        guard connection.connected else { return "Connect to Mac" }
+        guard connection.connected else { return connection.pairedPeer.map { "Reconnecting to \($0)" } ?? "Connect to Mac" }
         let mac = connection.pairedPeer ?? "Mac"
         if let route = connection.activeRoute { return "Connected to \(mac) via \(route)" }
         return "Connected to \(mac)"
@@ -60,12 +60,19 @@ private struct PadScreen: View {
         }
         .persistentSystemOverlays(fullscreen && sheet == nil ? .hidden : .automatic)
         .onChange(of: scene, initial: true) { _, new in
-            if new == .active {
+            switch new {
+            case .active:
                 connection.start()
-            } else {
+            case .inactive:
+                connection.send(.input(.releaseAll))
+            default:
                 connection.send(.input(.releaseAll))
                 connection.stop()
+                if sheet == .connection && connection.pairedPeer != nil { sheet = nil }
             }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.protectedDataDidBecomeAvailableNotification)) { _ in
+            if scene == .active { connection.start() }
         }
         .onHingeChange { old, new in
             if old.hinge?.status != new.hinge?.status { cancelGeneration += 1 }
@@ -194,13 +201,19 @@ private struct PadScreen: View {
             RoundedRectangle(cornerRadius: fullscreen ? 0 : 16).fill(Color(uiColor: .secondarySystemBackground))
             if !connection.connected {
                 VStack(spacing: 8) {
-                    Image(systemName: "laptopcomputer").font(.largeTitle)
-                    Text(connection.pairedPeer == nil ? "Connect to your Mac" : "Waiting for your Mac")
-                        .font(.headline)
-                    Text(connection.pairedPeer == nil ? "Open Duo Receiver, then connect by USB-C or join the same Wi-Fi network." : connection.status)
-                        .foregroundStyle(.secondary)
-                    Button(connection.pairedPeer == nil ? "Choose Mac" : "Connection settings") { sheet = .connection }
-                        .buttonStyle(.bordered)
+                    if connection.checkingSavedPairing {
+                        ProgressView("Checking saved pairing…")
+                    } else if let mac = connection.pairedPeer {
+                        ProgressView().accessibilityHidden(true)
+                        Text("Reconnecting to \(mac)…").font(.headline)
+                        Text("Keep Duo Receiver open on your Mac.").foregroundStyle(.secondary)
+                    } else {
+                        Image(systemName: "laptopcomputer").font(.largeTitle)
+                        Text("Connect to your Mac").font(.headline)
+                        Text("Open Duo Receiver on your Mac to pair for the first time.")
+                            .foregroundStyle(.secondary)
+                        Button("Choose Mac") { sheet = .connection }.buttonStyle(.bordered)
+                    }
                 }
                 .multilineTextAlignment(.center)
                 .padding()
@@ -293,6 +306,7 @@ private extension View {
 }
 
 private struct ConnectionSettings: View {
+    @Environment(\.dismiss) private var dismiss
     @ObservedObject var connection: PadConnection
     @State private var peer = ""
     @State private var key = ""
@@ -321,7 +335,7 @@ private struct ConnectionSettings: View {
             } footer: {
                 Text("Turn on Allow direct Wi-Fi in the Mac receiver to connect without a router. Bluetooth helps deliver pointer movement. USB-C takes priority when plugged in.")
             }
-            if connection.pairedPeer == nil {
+            if connection.pairedPeer == nil && !connection.checkingSavedPairing {
                 Section("Nearby Macs") {
                     if connection.peers.isEmpty {
                         Text("Open Duo Receiver on your Mac and allow Local Network access on both devices. Connect by USB-C, shared Wi-Fi, or direct Wi-Fi.")
@@ -353,6 +367,9 @@ private struct ConnectionSettings: View {
         }
         .onChange(of: connection.connected) { _, connected in
             if connected { key = "" }
+        }
+        .onChange(of: connection.pairedPeer) { previous, saved in
+            if previous == nil && saved != nil && connection.connected { dismiss() }
         }
         .navigationTitle("Mac connection")
         .navigationBarTitleDisplayMode(.inline)

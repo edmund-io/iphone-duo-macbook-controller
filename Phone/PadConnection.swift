@@ -1,10 +1,12 @@
 import Combine
 import Foundation
 import Network
+import Security
 
 final class PadConnection: ObservableObject {
     @Published private(set) var peers: [String] = []
     @Published private(set) var pairedPeer: String?
+    @Published private(set) var checkingSavedPairing = true
     @Published private(set) var status = "Looking for a Mac…"
     @Published private(set) var connected = false
     @Published private(set) var activeRoute: String?
@@ -20,6 +22,7 @@ final class PadConnection: ObservableObject {
     private struct Pairing: Codable {
         let peer: String
         let key: Data
+        var directInterface: String?
     }
 
     private final class Session {
@@ -29,14 +32,16 @@ final class PadConnection: ObservableObject {
         let socket: NWConnection
         let channel: PeerChannel
         var numbered = false
+        let rememberedRoute: Bool
         var nextSequence: UInt64 = 0
         var holdingPointer = false
         var bluetooth: BluetoothMotionPeripheral?
         var bluetoothConfirmed = false
 
-        init(pairing: Pairing, route: ConnectionRoute) {
+        init(pairing: Pairing, route: ConnectionRoute, rememberedRoute: Bool) {
             self.pairing = pairing
             self.route = route
+            self.rememberedRoute = rememberedRoute
             self.socket = route.connection(key: pairing.key)
             self.channel = PeerChannel(socket)
         }
@@ -44,7 +49,6 @@ final class PadConnection: ObservableObject {
 
     private var stored: Pairing?
     private var manualPairing: Pairing?
-    private var loadedPairing = false
     private var active = false
     private var reconnectEnabled = true
     private var routes: [String: [ConnectionRoute]] = [:]
@@ -59,6 +63,8 @@ final class PadConnection: ObservableObject {
     private var failedRoutes: Set<ConnectionRoute> = []
     private var browseRetries: [Discovery: DispatchWorkItem] = [:]
     private var peerRetry: DispatchWorkItem?
+    private var pairingReadRetry: DispatchWorkItem?
+    private var tryPreviousDirect = false
     private var handshakeTimeout: DispatchWorkItem?
     private var browseDelays: [Discovery: TimeInterval] = [:]
     private var peerDelay: TimeInterval = 1
@@ -67,29 +73,50 @@ final class PadConnection: ObservableObject {
 
     // The UI and both Network.framework callbacks use the main queue.
     func start() {
-        guard !active else { return }
-        active = true
-        reconnectEnabled = true
-        browseDelays = [:]
-        peerDelay = 1
-        if !loadedPairing {
+        if !active {
+            active = true
+            reconnectEnabled = true
+            tryPreviousDirect = true
+            browseDelays = [:]
+            peerDelay = 1
+        }
+        if checkingSavedPairing {
             do {
                 if let data = try PairingStore.read() {
                     stored = try JSONDecoder().decode(Pairing.self, from: data)
                     pairedPeer = stored?.peer
                 }
-                loadedPairing = true
+                checkingSavedPairing = false
+                status = discoveryStatus
+            } catch let error as NSError where error.domain == NSOSStatusErrorDomain &&
+                (error.code == Int(errSecInteractionNotAllowed) || error.code == Int(errSecNotAvailable)) {
+                // Unlock and foreground notifications can precede Keychain availability.
+                status = discoveryStatus
+                if pairingReadRetry == nil {
+                    let retry = DispatchWorkItem { [weak self] in
+                        guard let self else { return }
+                        self.pairingReadRetry = nil
+                        if self.active && self.checkingSavedPairing { self.start() }
+                    }
+                    pairingReadRetry = retry
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 1, execute: retry)
+                }
             } catch {
+                checkingSavedPairing = false
                 notice = "Couldn’t read the saved Mac pairing. You can pair again."
             }
+            if !checkingSavedPairing { cancelPairingReadRetry() }
         }
         startBrowser(.standard)
         updateDirectDiscovery()
+        // Bonjour may already have delivered the saved Mac while its key was inaccessible.
+        selectRoute()
     }
 
     func setDirectWiFiEnabled(_ enabled: Bool) {
         guard enabled != directWiFiEnabled else { return }
         directWiFiEnabled = enabled
+        tryPreviousDirect = enabled
         UserDefaults.standard.set(enabled, forKey: "directWiFiEnabled")
         if !enabled {
             stopBrowser(.direct)
@@ -104,6 +131,7 @@ final class PadConnection: ObservableObject {
 
     func stop() {
         active = false
+        cancelPairingReadRetry()
         stopBrowser(.standard)
         stopBrowser(.direct)
         discoveries.removeAll()
@@ -130,10 +158,11 @@ final class PadConnection: ObservableObject {
     }
 
     func forget() {
+        cancelPairingReadRetry()
         resetConnections()
         stored = nil
         pairedPeer = nil
-        loadedPairing = true
+        checkingSavedPairing = false
         reconnectEnabled = false
         notice = nil
         do {
@@ -177,11 +206,13 @@ final class PadConnection: ObservableObject {
     /// The ordinary browser keeps watching for a cable. Peer-to-peer discovery is only needed
     /// to find a direct session; stop it during use to avoid competing with pointer traffic.
     private func updateDirectDiscovery() {
-        if active, directWiFiEnabled, session?.route.isWired != true, session?.route.isDirect != true,
-           trial?.route.isDirect != true {
+        if active, directWiFiEnabled, session?.route.isWired != true, session?.route.isDirect != true {
             startBrowser(.direct)
         } else {
             stopBrowser(.direct)
+            if discoveries.removeValue(forKey: .direct) != nil {
+                refreshRoutes()
+            }
         }
     }
 
@@ -248,6 +279,7 @@ final class PadConnection: ObservableObject {
                 let delay = self.browseDelays[kind] ?? 1
                 DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: retry)
                 self.browseDelays[kind] = min(delay * 2, 30)
+                self.selectRoute()
             default:
                 break
             }
@@ -256,6 +288,7 @@ final class PadConnection: ObservableObject {
     }
 
     private var discoveryStatus: String {
+        if checkingSavedPairing { return "Checking saved pairing…" }
         if let pairedPeer { return "Looking for \(pairedPeer)…" }
         return peers.isEmpty ? "Looking for a Mac…" : "Choose a Mac to pair"
     }
@@ -270,9 +303,13 @@ final class PadConnection: ObservableObject {
         }
         let preferred = candidates.first { !failedRoutes.contains($0) }
         if let pending = trial {
-            // A direct advertisement can arrive while a router that isolates clients is still
-            // timing out. Promote the better route as soon as it is discovered.
-            guard let preferred, preferred.priority < pending.route.priority else { return }
+            // A new cable or direct advertisement can overtake a stalled router. If the
+            // pending advertisement vanished, use an available replacement on any interface.
+            guard let preferred else { return }
+            if pending.rememberedRoute, preferred.isDirect, preferred.interface == pending.route.interface {
+                return
+            }
+            guard preferred.priority < pending.route.priority || !candidates.contains(pending.route) else { return }
             trial = nil
             handshakeTimeout?.cancel()
             handshakeTimeout = nil
@@ -281,6 +318,13 @@ final class PadConnection: ObservableObject {
         if let route = preferred {
             cancelPeerRetry()
             connect(target, route: route)
+        } else if tryPreviousDirect, session == nil, manualPairing == nil, directWiFiEnabled,
+                  let name = target.directInterface,
+                  let route = ConnectionRoute.previousDirect(peer: target.peer, interfaceName: name),
+                  !failedRoutes.contains(route) {
+            tryPreviousDirect = false
+            cancelPeerRetry()
+            connect(target, route: route, rememberedRoute: true)
         } else if manualPairing != nil {
             manualPairing = nil
             status = "Couldn’t pair with \(target.peer)"
@@ -300,9 +344,9 @@ final class PadConnection: ObservableObject {
         }
     }
 
-    private func connect(_ pairing: Pairing, route: ConnectionRoute) {
+    private func connect(_ pairing: Pairing, route: ConnectionRoute, rememberedRoute: Bool = false) {
         if session == nil { status = "Connecting to \(pairing.peer)…" }
-        let next = Session(pairing: pairing, route: route)
+        let next = Session(pairing: pairing, route: route, rememberedRoute: rememberedRoute)
         trial = next
         updateDirectDiscovery()
         next.channel.onMessage = { [weak self, weak next] message in
@@ -372,19 +416,23 @@ final class PadConnection: ObservableObject {
         displayRoute(next)
         connected = true
         reconnectEnabled = true
+        tryPreviousDirect = false
         peerDelay = 1
         pairedPeer = next.pairing.peer
         status = "Connected to \(next.pairing.peer)"
-        if manualPairing != nil {
+        var pairing = next.pairing
+        if next.route.isDirect { pairing.directInterface = next.route.interface?.name }
+        if manualPairing != nil || pairing.directInterface != stored?.directInterface {
             do {
-                try PairingStore.save(JSONEncoder().encode(next.pairing))
+                try PairingStore.save(JSONEncoder().encode(pairing))
             } catch {
-                notice = "Connected, but the pairing couldn’t be saved in Keychain."
+                if manualPairing != nil { notice = "Connected, but the pairing couldn’t be saved in Keychain." }
             }
             manualPairing = nil
         }
-        stored = next.pairing
-        loadedPairing = true
+        stored = pairing
+        checkingSavedPairing = false
+        cancelPairingReadRetry()
         if next.route.isWired { failedRoutes.removeAll() }
         if next.numbered {
             bluetoothStatus = "Starting Bluetooth assistance…"
@@ -401,9 +449,11 @@ final class PadConnection: ObservableObject {
             trial = nil
             handshakeTimeout?.cancel()
             handshakeTimeout = nil
-            failedRoutes.insert(ended.route)
+            // A speculative resolve can fail before Bonjour announces this same Mac.
+            if !ended.rememberedRoute { failedRoutes.insert(ended.route) }
         } else if wasConnected {
             clearSession()
+            tryPreviousDirect = true
             cancelPeerRetry()
             peerDelay = 1
             if trial == nil, routes[ended.pairing.peer]?.contains(ended.route) == true {
@@ -414,9 +464,7 @@ final class PadConnection: ObservableObject {
         }
         ended.channel.close()
         if session == nil && trial == nil {
-            status = wasConnected
-                ? "Reconnecting to \(ended.pairing.peer)…"
-                : "Retrying \(ended.pairing.peer). If its pairing key changed, forget this Mac and pair again."
+            status = "Reconnecting to \(ended.pairing.peer)…"
         }
         updateDirectDiscovery()
         selectRoute(lastError: reason)
@@ -448,6 +496,11 @@ final class PadConnection: ObservableObject {
     private func cancelPeerRetry() {
         peerRetry?.cancel()
         peerRetry = nil
+    }
+
+    private func cancelPairingReadRetry() {
+        pairingReadRetry?.cancel()
+        pairingReadRetry = nil
     }
 
     private func clearSession() {
