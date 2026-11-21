@@ -142,6 +142,7 @@ final class PadConnection: ObservableObject {
             notice = "Couldn’t remove the saved pairing from Keychain. It may return when you restart the app."
         }
         status = peers.isEmpty ? "Looking for a Mac…" : "Choose a Mac to pair"
+        updateDirectDiscovery()
     }
 
     func send(_ message: WireMessage) {
