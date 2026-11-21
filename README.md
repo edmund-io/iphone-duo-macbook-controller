@@ -43,7 +43,24 @@ If Bluetooth is unavailable, you can still use the direct Wi-Fi trackpad. Pluggi
 
 In an unplugged prototype test, Bluetooth reduced cursor pauses over 60 ms from 343 to 10 across three one-minute comparisons with direct Wi-Fi alone. A separate five-minute assisted run still had 68 such pauses. Expect occasional hitches during wireless use.
 
-In that five-minute run, Wi-Fi delivered the first copy of 75.5% of the 36,000 movements, and Bluetooth delivered 24.5% first. The 99th-percentile gap between movements available in order was 33.6 ms using both streams and 59.8 ms using only the Bluetooth arrivals from the same trace. Standalone Bluetooth with Wi-Fi disabled has yet to be benchmarked.
+In that five-minute run, Wi-Fi delivered the first copy of 75.5% of the 36,000 movements, and Bluetooth delivered 24.5% first.
+
+#### Can Bluetooth replace direct Wi-Fi?
+
+Direct Wi-Fi + Bluetooth produced fewer cursor freezes on the test Duo and MacBook. In a separate comparison on November 21, 2026, the Duo was physically unplugged. For Bluetooth alone, Wi-Fi was switched off in the Duo’s Settings and the Mac’s test Wi-Fi listener was closed. For the combined mode, both endpoints verified a direct peer-to-peer Wi-Fi connection. The same test app replayed 120 movements per second with identical authenticated 40-byte movement records in both modes. It posted real cursor events through DuoPad’s Mac input code. An independent observer sampled the system pointer position at 240 Hz.
+
+| Across three one-minute runs per mode | Direct Wi-Fi + Bluetooth | Bluetooth alone |
+| --- | ---: | ---: |
+| Cursor-position pauses over 60 ms, by run | 3, 2, 6 | 32, 24, 24 |
+| Total pauses over 60 ms | 11 | 80 |
+| Median gap between position changes | 8.3 ms | 25.0 ms |
+| 99th-percentile gap | 25.0 ms | 58.8 ms |
+| Longest gap | 142 ms | 121 ms |
+| Movements applied exactly once | 21,600 / 21,600 | 21,600 / 21,600 |
+
+In the hands-on comparison, the tester described the combined mode as smooth throughout and Bluetooth alone as choppier. During continuous finger movement, the Mac recorded zero event gaps over 60 ms in 9.4 seconds using both radios and two in 20.0 seconds using Bluetooth alone. These figures exclude finger lifts and pauses in the source movement.
+
+The table covers completed runs on this device pair. The longest gap in the Duo’s scripted source movement was 9.4 ms. One additional combined run and two Bluetooth-only runs ended early when Bluetooth disconnected. An earlier prototype with oversized diagnostic packets was excluded after it built up a Bluetooth queue. DuoPad keeps direct Wi-Fi as the main connection in this mode, with Bluetooth assistance for pointer movement.
 
 ## Use it
 
