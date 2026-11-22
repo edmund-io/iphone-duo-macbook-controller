@@ -1,4 +1,4 @@
-# iPhone Duo Trackpad
+# iPhone Duo <> MacOS Trackpad
 
 Use an iPhone Duo as a trackpad, a customizable control deck, or an Apple Pencil drawing surface for your Mac. **DuoPad** runs on the phone. **DuoReceiver** lives in the Mac menu bar. Connect by USB-C, shared Wi-Fi, or direct device-to-device Wi-Fi with Bluetooth assistance.
 
