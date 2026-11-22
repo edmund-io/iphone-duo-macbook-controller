@@ -12,7 +12,7 @@ struct DuoReceiverApp: App {
     @NSApplicationDelegateAdaptor(ReceiverDelegate.self) private var delegate
 
     var body: some Scene {
-        MenuBarExtra("Duo Receiver", systemImage: "computermouse") {
+        MenuBarExtra("Duo Receiver", image: "MenuTrackpad") {
             ReceiverPanel(model: delegate.model)
         }
         .menuBarExtraStyle(.window)
