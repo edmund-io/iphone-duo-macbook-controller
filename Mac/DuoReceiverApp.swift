@@ -36,6 +36,11 @@ private struct ReceiverPanel: View {
                 .font(.callout)
                 .fixedSize(horizontal: false, vertical: true)
             Toggle("Allow direct Wi-Fi", isOn: $model.directEnabled)
+            Toggle("Share Now Playing", isOn: $model.shareNowPlaying)
+            if let hint = model.nowPlayingHint {
+                Text(hint).font(.callout).fixedSize(horizontal: false, vertical: true)
+                Button("Retry sharing") { model.refreshNowPlaying() }
+            }
             if let message = model.canvasStatus {
                 Divider()
                 Text(message).font(.callout)

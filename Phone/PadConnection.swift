@@ -21,6 +21,9 @@ final class PadConnection: ObservableObject {
     // Frames update the video surface directly, without rebuilding the SwiftUI control deck.
     let canvasFrames = CurrentValueSubject<CanvasVideoFrame?, Never>(nil)
     @Published private(set) var shortcuts: [MacShortcut] = []
+    @Published private(set) var nowPlaying: NowPlayingItem?
+    @Published private(set) var nowPlayingArtwork: Data?
+    private(set) var nowPlayingUpdated = Date()
     @Published var notice: String?
 
     var inputSessionID: UUID? { session?.id }
@@ -44,6 +47,7 @@ final class PadConnection: ObservableObject {
         var bluetooth: BluetoothMotionPeripheral?
         var bluetoothConfirmed = false
         var supportsCanvas = false
+        var subscribedToNowPlaying = false
 
         init(pairing: Pairing, route: ConnectionRoute, rememberedRoute: Bool) {
             self.pairing = pairing
@@ -458,7 +462,7 @@ final class PadConnection: ObservableObject {
         next.channel.onMessage = { [weak self, weak next] message in
             guard let self, let next, self.trial === next || self.session === next else { return }
             switch message {
-            case .welcome(let ratio, let supportsGestures, let supportsBluetooth, let supportsCanvas):
+            case .welcome(let ratio, let supportsGestures, let supportsBluetooth, let supportsCanvas, let supportsNowPlaying):
                 guard ratio.isFinite, ratio > 0 else {
                     self.ended(next, reason: "The Mac sent an invalid display size.")
                     return
@@ -474,7 +478,20 @@ final class PadConnection: ObservableObject {
                     self.accept(next)
                 }
                 self.supportsWindowCanvas = next.supportsCanvas
+                if supportsNowPlaying == true && !next.subscribedToNowPlaying {
+                    next.subscribedToNowPlaying = true
+                    next.channel.send(.subscribeNowPlaying)
+                } else if supportsNowPlaying != true && next.subscribedToNowPlaying {
+                    next.subscribedToNowPlaying = false
+                    self.updateNowPlaying(nil)
+                }
                 if self.waitingToRequestCanvas { self.requestCanvas() }
+            case let .nowPlaying(item) where self.session === next && next.subscribedToNowPlaying:
+                self.updateNowPlaying(item)
+            case let .nowPlayingArtwork(id, data) where self.session === next && next.subscribedToNowPlaying:
+                if self.nowPlaying?.artworkID == id, !data.isEmpty, data.count <= NowPlayingItem.maxArtworkBytes {
+                    self.nowPlayingArtwork = data
+                }
             case let .canvasOffer(id, port, key, generation) where self.session === next && self.canvasID == id:
                 self.receiveCanvas(on: next, id: id, port: port, key: key, token: generation)
             case let .canvasStatus(id, text, ended, clearFrame, minimum) where self.session === next && self.canvasID == id:
@@ -521,7 +538,10 @@ final class PadConnection: ObservableObject {
         handshakeTimeout = nil
         trial = nil
         let previous = session
-        if previous != nil { clearCanvas() }
+        if previous != nil {
+            clearCanvas()
+            updateNowPlaying(nil)
+        }
         session = next
         previous?.bluetooth?.stop()
         previous?.channel.close()
@@ -616,8 +636,18 @@ final class PadConnection: ObservableObject {
         pairingReadRetry = nil
     }
 
+    private func updateNowPlaying(_ item: NowPlayingItem?) {
+        if nowPlayingArtwork != nil && (item == nil || item?.artworkID != nowPlaying?.artworkID) {
+            nowPlayingArtwork = nil
+        }
+        guard item != nil || nowPlaying != nil else { return }
+        nowPlayingUpdated = Date()
+        nowPlaying = item
+    }
+
     private func clearSession() {
         clearCanvas()
+        updateNowPlaying(nil)
         supportsWindowCanvas = false
         session?.bluetooth?.stop()
         session = nil

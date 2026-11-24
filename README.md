@@ -1,10 +1,12 @@
 # iPhone Duo <> MacOS Trackpad
 
-Turn your iPhone Duo into a trackpad, a control deck for media and Mac Shortcuts, or an Apple Pencil drawing surface. **Duo Pad** runs on the phone and **Duo Receiver** lives in your Mac’s menu bar.
+Turn your iPhone Duo into a trackpad, a control deck for media and Mac Shortcuts, or an Apple Pencil drawing surface. **Duo Pad** runs on the phone and **Duo Receiver** lives in your Mac’s menu bar. An optional Now Playing card shows what’s playing on the Mac.
 
 ## Privacy and security
 
-Duo Pad works locally without an account or internet connection. A pairing key in Keychain authenticates the encrypted connection. Optional Bluetooth assistance sends encrypted copies of pointer movement. The apps have no analytics or cloud relay. Shortcuts you run can contact their own online services.
+Duo Pad pairs locally without an account. A pairing key in Keychain authenticates the encrypted connection. Optional Bluetooth assistance sends encrypted copies of pointer movement. The apps have no analytics or cloud relay. Shortcuts you run can contact their own online services.
+
+With **Share Now Playing** enabled, the Mac sends the current media title, artist or channel, playback timing, and a small cover image to the connected Duo. The receiver uses artwork supplied with the item and can fetch a cover from a Spotify or YouTube artwork server when the player supplies a supported image URL. Track information and images stay in memory. Chrome reports playback through macOS, so Duo Pad needs no access to your tabs or browsing history.
 
 Switching to Pencil opens Apple's window picker on the Mac. Capture starts only when you choose a window. Duo Receiver streams that window to your paired Duo over a separate encrypted connection. Frames stay in memory. The apps save no recording and capture no audio. Leaving Pencil mode, locking the Duo, or disconnecting ends sharing. Trackpad uses no screen capture.
 
@@ -26,12 +28,17 @@ You’ll need Xcode 27.2+, macOS 26+, and an iPhone Duo with iOS 27.1+. Drawing 
 
 For daily use, leave Duo Receiver running and open Duo Pad. It reconnects automatically. USB-C takes priority. Unplug to use shared Wi-Fi. For a direct wireless connection, turn on **Allow direct Wi-Fi** in the receiver and **Direct Wi-Fi + Bluetooth** in the Duo’s connection settings. Keep both radios on and allow Bluetooth if prompted.
 
+For **Now Playing**, install the optional Mac helper with `brew install media-control`, then turn on **Share Now Playing** in the receiver menu. Play something in Spotify or YouTube in Chrome. The Duo follows the item macOS selects, including when the video is in a background tab. [Helper documentation](https://github.com/ungive/media-control)
+
 ## Use the iPhone Duo
+
+On the unfolded trackpad, sweep quickly to cover more screen distance, or slow down for precise positioning. The same speed response applies while dragging.
 
 | Action | Gesture |
 | --- | --- |
 | Move, click, double-click | Slide, tap, or double-tap with one finger. |
 | Right-click or scroll | Tap two fingers down together and lift, or slide them vertically or horizontally to scroll. |
+| Scroll one-handed while folded | Slide up on the thumb wheel to read farther down. Flick to coast and touch the wheel to stop. In fullscreen the wheel sits above the bottom controls. |
 | Drag or select text | Hold one finger still, then slide. To keep dragging, place another finger before lifting the first. Lift the last finger to drop. |
 | Switch Spaces | Swipe left with three fingers for the Space to the right, or right for the Space to the left. |
 | Mission Control / App Exposé | Swipe up / down with three fingers. |
@@ -41,6 +48,8 @@ For daily use, leave Duo Receiver running and open Duo Pad. It reconnects automa
 **Control deck.** Playback and volume sit in separate groups along the bottom of the unfolded Duo. Saved Mac Shortcuts show their names. Swipe the row to reach more controls, or tap the sliders to edit. Folded, use **Controls → Edit**. Open **…** for haptics, the gesture guide, or fullscreen. In fullscreen, the bottom **…** menu lets you edit the deck, switch modes, or exit.
 
 [Light screenshot](Docs/Screenshots/trackpad-light.png) · [Dark screenshot](Docs/Screenshots/trackpad-dark.png)
+
+**Now Playing.** Tap the artwork and title in the unfolded controls row for the full title, source, and playback progress. Folded, open **Controls**, or tap the playing indicator in the fullscreen row. Live streams can omit duration, and a player icon stands in for missing artwork.
 
 **Draw directly on a Mac window.**
 
@@ -60,3 +69,4 @@ After you cancel the picker, stop sharing, lock the Duo, or disconnect, tap **Sh
 - **Pencil asks for a receiver update.** Run the current **DuoReceiver** target on your Mac. You can use Trackpad with your existing receiver in the meantime.
 - **Drawing paused.** Bring the selected document in front on the Mac, dismiss any dialog covering the tip, then lift the Pencil and touch the document again.
 - **Shortcut missing.** Check it in Shortcuts on the Mac, then tap **Refresh shortcuts** in the Duo’s deck editor.
+- **Now Playing is missing.** Check that Control Center on the Mac shows the item, that **Share Now Playing** is on, and that both apps are up to date. If the receiver reports a helper issue after a macOS update, run `brew upgrade media-control` and turn sharing off and back on.

@@ -207,7 +207,7 @@ enum TransportTests {
         let newPhoneWelcome = try decoder.decode(WireMessage.self, from: encoder.encode(original))
         precondition(newPhoneWelcome == .welcome(aspectRatio: 1.6, supportsNavigationGestures: nil))
 
-        let updated = WireMessage.welcome(aspectRatio: 1.6, supportsNavigationGestures: true)
+        let updated = WireMessage.welcome(aspectRatio: 1.6, supportsNavigationGestures: true, supportsNowPlaying: true)
         let oldPhoneWelcome = try decoder.decode(OriginalMessage.self, from: encoder.encode(updated))
         precondition(oldPhoneWelcome == original)
 

@@ -8,6 +8,13 @@ final class ReceiverModel: ObservableObject {
     @Published private(set) var pairingKey = ""
     @Published private(set) var accessibility = false
     @Published private(set) var canvasStatus: String?
+    @Published private(set) var nowPlayingHint: String?
+    @Published var shareNowPlaying = UserDefaults.standard.bool(forKey: "shareNowPlaying") {
+        didSet {
+            UserDefaults.standard.set(shareNowPlaying, forKey: "shareNowPlaying")
+            refreshNowPlaying()
+        }
+    }
     @Published var directEnabled = UserDefaults.standard.bool(forKey: "allowDirectWiFi") {
         didSet {
             UserDefaults.standard.set(directEnabled, forKey: "allowDirectWiFi")
@@ -28,6 +35,9 @@ final class ReceiverModel: ObservableObject {
     private var sentPermissionNotice = false
     private var permissionsTimer: Timer?
     private var displayObserver: NSObjectProtocol?
+    private var playbackObserver: NowPlayingObserver?
+    private var playbackSubscription = false
+    private var playbackGeneration = UUID()
 
     func start() {
         input.windowPencilPoint = { [weak canvas] x, y, revision, begin in
@@ -65,6 +75,7 @@ final class ReceiverModel: ObservableObject {
     }
 
     func stop() {
+        resetNowPlaying()
         stopCanvas()
         input.releaseAll()
         permissionsTimer?.invalidate()
@@ -106,6 +117,7 @@ final class ReceiverModel: ObservableObject {
     }
 
     private func connectionChanged(_ isConnected: Bool) {
+        resetNowPlaying()
         stopCanvas(notify: false)
         input.releaseAll()
         session = UUID()
@@ -122,12 +134,57 @@ final class ReceiverModel: ObservableObject {
 
     private func sendWelcome() {
         server.send(.welcome(aspectRatio: input.displayAspectRatio, supportsNavigationGestures: true,
-                             supportsBluetoothAssist: server.usesDirectWiFi ? true : nil, supportsWindowCanvas: true))
+                             supportsBluetoothAssist: server.usesDirectWiFi ? true : nil, supportsWindowCanvas: true,
+                             supportsNowPlaying: true))
+    }
+
+    private func resetNowPlaying() {
+        playbackGeneration = UUID()
+        playbackSubscription = false
+        playbackObserver?.stop()
+        playbackObserver = nil
+        nowPlayingHint = nil
+    }
+
+    func refreshNowPlaying() {
+        let generation = UUID()
+        playbackGeneration = generation
+        playbackObserver?.stop()
+        playbackObserver = nil
+        nowPlayingHint = nil
+        guard shareNowPlaying else {
+            if connected && playbackSubscription { server.send(.nowPlaying(nil)) }
+            return
+        }
+        guard NowPlayingObserver.executable != nil else {
+            nowPlayingHint = NowPlayingObserver.setupHint
+            if connected && playbackSubscription { server.send(.nowPlaying(nil)) }
+            return
+        }
+        guard connected, playbackSubscription else { return }
+        let observer = NowPlayingObserver(send: { [weak self] message in
+            DispatchQueue.main.async {
+                guard let self, self.playbackGeneration == generation else { return }
+                self.server.send(message)
+            }
+        }, failed: { [weak self] hint in
+            DispatchQueue.main.async {
+                guard let self, self.playbackGeneration == generation else { return }
+                self.nowPlayingHint = hint
+                self.server.send(.nowPlaying(nil))
+            }
+        })
+        playbackObserver = observer
+        observer.start()
     }
 
     private func receive(_ message: WireMessage) {
         guard connected else { return }
         switch message {
+        case .subscribeNowPlaying:
+            guard !playbackSubscription else { return }
+            playbackSubscription = true
+            refreshNowPlaying()
         case let .input(action):
             switch action {
             case .releaseAll, .dragEnd, .pencilUp: input.handle(action)

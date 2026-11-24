@@ -71,7 +71,9 @@ enum ReconnectTests {
         wait("first pairing requests assistance") { first.connected && assistRequests == 1 }
         precondition(savedDirectInterface() == "lo0")
         checkCanvas(first, channel: channels.last!)
+        checkNowPlaying(first, channel: channels.last!)
         first.stop()
+        precondition(first.nowPlaying == nil && first.nowPlayingArtwork == nil)
 
         let initialAttempts = DuoNetwork.attempts
         first.start()
@@ -258,6 +260,51 @@ enum ReconnectTests {
         wait("explicit stop on paired session") { messages.contains(.stopCanvas(id: id)) }
         precondition(!phone.canvasRequested && phone.canvasFrames.value == nil && phone.connected)
         sender.stop()
+    }
+
+    static func checkNowPlaying(_ phone: PadConnection, channel: PeerChannel) {
+        let previous = channel.onMessage
+        defer { channel.onMessage = previous }
+        var subscriptions = 0
+        channel.onMessage = {
+            if $0 == .subscribeNowPlaying { subscriptions += 1 }
+            previous($0)
+        }
+        func barrier(_ marker: String) {
+            channel.send(.notice(marker))
+            wait(marker) { phone.notice == marker }
+        }
+        let item = NowPlayingItem(title: "Test track", subtitle: "Artist", source: "Spotify",
+                                  duration: 180, elapsed: 10, playing: true, rate: 1, artworkID: "cover-a")
+        let cover = Data([0, 1, 2])
+        channel.send(.nowPlaying(item))
+        barrier("ignore unsolicited metadata")
+        precondition(phone.nowPlaying == nil && subscriptions == 0)
+        let welcome = WireMessage.welcome(aspectRatio: 1.6, supportsNowPlaying: true)
+        channel.send(welcome)
+        channel.send(welcome)
+        wait("phone subscribed to Now Playing") { subscriptions == 1 }
+        channel.send(.nowPlaying(item))
+        channel.send(.nowPlayingArtwork(id: "cover-a", data: cover))
+        wait("artwork and metadata received") { phone.nowPlayingArtwork == cover && phone.nowPlaying == item }
+        let paused = NowPlayingItem(title: item.title, subtitle: item.subtitle, source: item.source,
+                                    duration: 180, elapsed: 35, playing: false, rate: 0, artworkID: "cover-a")
+        channel.send(.nowPlaying(paused))
+        wait("seek and pause applied") { phone.nowPlaying == paused }
+        precondition(phone.nowPlayingArtwork == cover)
+        let live = NowPlayingItem(title: "Live video", subtitle: nil, source: "Chrome",
+                                  duration: nil, elapsed: nil, playing: true, rate: nil, artworkID: "cover-b")
+        channel.send(.nowPlaying(live))
+        channel.send(.nowPlayingArtwork(id: "cover-a", data: cover))
+        channel.send(.nowPlayingArtwork(id: "cover-b", data: Data(count: NowPlayingItem.maxArtworkBytes + 1)))
+        barrier("changed source and skipped stale or oversized artwork")
+        precondition(phone.nowPlaying == live && phone.nowPlayingArtwork == nil)
+        channel.send(.nowPlaying(nil))
+        barrier("system cleared Now Playing")
+        precondition(phone.nowPlaying == nil && subscriptions == 1)
+        channel.send(.nowPlaying(item))
+        channel.send(.nowPlayingArtwork(id: "cover-a", data: cover))
+        wait("active metadata before disconnect") { phone.nowPlayingArtwork == cover }
     }
 
     static func savedDirectInterface() -> String? {

@@ -68,6 +68,7 @@ struct DeckControls: View {
     @ObservedObject var connection: PadConnection
     let haptics: Bool
     let inRow: Bool
+    var openNowPlaying: (() -> Void)? = nil
     @State private var pressCount = 0
     @ScaledMetric(relativeTo: .subheadline) private var shortcutTitleWidth: CGFloat = 208
 
@@ -90,7 +91,9 @@ struct DeckControls: View {
             if inRow {
                 ScrollView(.horizontal) {
                     LazyHStack(spacing: 8) {
+                        if playbackGroupID == nil { nowPlayingCard }
                         ForEach(rowGroups, id: \.first?.id) { group in
+                            if group.first?.id == playbackGroupID { nowPlayingCard }
                             HStack(spacing: 0) {
                                 ForEach(group) { control($0) }
                             }
@@ -116,6 +119,22 @@ struct DeckControls: View {
             }
         }
         .sensoryFeedback(.impact(weight: .light), trigger: pressCount)
+    }
+
+    private var playbackGroupID: String? {
+        buttons.first {
+            if case .media(let key) = $0 { return key.group == .playback }
+            return false
+        }?.id
+    }
+
+    @ViewBuilder private var nowPlayingCard: some View {
+        if let item = connection.nowPlaying, let openNowPlaying {
+            Button(action: openNowPlaying) {
+                NowPlayingCard(item: item, artwork: connection.nowPlayingArtwork)
+            }
+            .accessibilityIdentifier("Now Playing card")
+        }
     }
 
     private func control(_ button: DeckButton) -> some View {

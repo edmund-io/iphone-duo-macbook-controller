@@ -32,12 +32,28 @@ struct MacShortcut: Codable, Hashable, Identifiable {
     let name: String
 }
 
+struct NowPlayingItem: Codable, Equatable {
+    static let maxArtworkBytes = 32 * 1024
+
+    let title: String
+    let subtitle: String?
+    let source: String
+    let duration: Double?
+    let elapsed: Double?
+    let playing: Bool
+    let rate: Double?
+    let artworkID: String?
+}
+
 enum WireMessage: Codable, Equatable {
     case input(InputAction)
     case media(MediaKey)
     case listShortcuts, runShortcut(String), shortcuts([MacShortcut])
     case welcome(aspectRatio: Double, supportsNavigationGestures: Bool? = nil, supportsBluetoothAssist: Bool? = nil,
-                 supportsWindowCanvas: Bool? = nil)
+                 supportsWindowCanvas: Bool? = nil, supportsNowPlaying: Bool? = nil)
+    case subscribeNowPlaying
+    case nowPlaying(NowPlayingItem?)
+    case nowPlayingArtwork(id: String, data: Data)
     case requestCanvas(id: UUID), stopCanvas(id: UUID)
     case canvasOffer(id: UUID, port: UInt16, key: Data, generation: UUID)
     case canvasVideoLost(id: UUID, generation: UUID)

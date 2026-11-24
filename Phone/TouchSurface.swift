@@ -25,12 +25,15 @@ struct TouchSurface: UIViewRepresentable {
     let enabled: Bool
     let haptics: Bool
     var supportsNavigationGestures = true
+    var unfolded = false
+    var onContactsChanged: (Bool) -> Void = { _ in }
     let send: (InputAction) -> Void
 
     func makeUIView(context: Context) -> PadView { PadView() }
 
     func updateUIView(_ view: PadView, context: Context) {
-        view.configure(enabled: enabled, haptics: haptics, supportsNavigationGestures: supportsNavigationGestures, send: send)
+        view.configure(enabled: enabled, haptics: haptics, supportsNavigationGestures: supportsNavigationGestures,
+                       unfolded: unfolded, onContactsChanged: onContactsChanged, send: send)
     }
 
     static func dismantleUIView(_ view: PadView, coordinator: ()) {
@@ -43,6 +46,8 @@ final class PadView: UIView {
     private var haptics = true
     private var send: (InputAction) -> Void = { _ in }
     private var gestures = GestureEngine()
+    private var onContactsChanged: (Bool) -> Void = { _ in }
+    private var unfolded = false
     private var pendingHold: DispatchWorkItem?
     private var previousSize: CGSize = .zero
     private let rings = ContactRings()
@@ -68,11 +73,14 @@ final class PadView: UIView {
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
     func configure(enabled: Bool, haptics: Bool,
-                   supportsNavigationGestures: Bool, send: @escaping (InputAction) -> Void) {
-        if self.enabled != enabled || gestures.supportsNavigationGestures != supportsNavigationGestures {
+                   supportsNavigationGestures: Bool, unfolded: Bool,
+                   onContactsChanged: @escaping (Bool) -> Void, send: @escaping (InputAction) -> Void) {
+        if self.enabled != enabled || gestures.supportsNavigationGestures != supportsNavigationGestures || self.unfolded != unfolded {
             cancelInput()
+            self.unfolded = unfolded
             gestures = GestureEngine(supportsNavigationGestures: supportsNavigationGestures)
         }
+        self.onContactsChanged = onContactsChanged
         self.enabled = enabled
         self.haptics = haptics
         self.send = send
@@ -100,7 +108,14 @@ final class PadView: UIView {
         guard enabled else { return }
         let points = fingerPoints(touches)
         guard !points.isEmpty else { return }
+        if !gestures.hasContacts { onContactsChanged(true) }
         if !gestures.hasContacts, let screen = window?.windowScene?.screen {
+            // The Duo's inner display has 430 native pixels per inch.
+            let scale = unfolded ? 430 / (25.4 * screen.nativeScale) : nil
+            if gestures.pointerPointsPerMillimeter != scale {
+                gestures = GestureEngine(supportsNavigationGestures: gestures.supportsNavigationGestures,
+                                         pointerPointsPerMillimeter: scale)
+            }
             let maximum = Float(screen.maximumFramesPerSecond)
             touchUpdates.preferredFrameRateRange = CAFrameRateRange(minimum: min(60, maximum),
                                                                     maximum: maximum, preferred: maximum)
@@ -125,7 +140,7 @@ final class PadView: UIView {
         guard enabled else { return }
         let points = fingerPoints(touches)
         rings.move(points)
-        if !points.isEmpty { emit(gestures.move(points)) }
+        if !points.isEmpty { emit(gestures.move(points, timestamps: unfolded ? fingerValues(touches, \.timestamp) : [:])) }
     }
 
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
@@ -134,7 +149,9 @@ final class PadView: UIView {
         guard !points.isEmpty else { return }
         rings.end(points, reduceMotion: UIAccessibility.isReduceMotionEnabled)
         let timestamps = fingerValues(touches, \.timestamp)
+        let wasTouched = gestures.hasContacts
         emit(gestures.end(points, at: ProcessInfo.processInfo.systemUptime, timestamps: timestamps))
+        if wasTouched && !gestures.hasContacts { onContactsChanged(false) }
         if gestures.holdDeadline == nil { pendingHold?.cancel() }
         if !gestures.hasContacts { touchUpdates.isEnabled = false }
     }
@@ -144,10 +161,12 @@ final class PadView: UIView {
         let actions = gestures.cancelContacts(ids)
         guard !actions.isEmpty else { return }
         clearTouchTracking()
+        if !gestures.hasContacts { onContactsChanged(false) }
         emit(actions)
     }
 
     func cancelInput() {
+        if gestures.hasContacts { onContactsChanged(false) }
         clearTouchTracking()
         emit(gestures.cancel())
     }

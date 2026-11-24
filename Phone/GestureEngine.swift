@@ -24,6 +24,9 @@ struct GestureEngine {
     }
 
     let supportsNavigationGestures: Bool
+    // A nil physical scale keeps the original folded one-point mapping.
+    let pointerPointsPerMillimeter: CGFloat?
+    private var pointerResponse = UnfoldedPointerResponse()
     private var phase = Phase.idle
     private var contacts: [Int: CGPoint] = [:]
     private var origins: [Int: CGPoint] = [:]
@@ -37,8 +40,9 @@ struct GestureEngine {
     private var tapContacts: [Int: TapContact] = [:]
     private var lastTap: (time: TimeInterval, point: CGPoint)?
 
-    init(supportsNavigationGestures: Bool = true) {
+    init(supportsNavigationGestures: Bool = true, pointerPointsPerMillimeter: CGFloat? = nil) {
         self.supportsNavigationGestures = supportsNavigationGestures
+        self.pointerPointsPerMillimeter = pointerPointsPerMillimeter
     }
 
     var holdDeadline: TimeInterval? {
@@ -59,6 +63,9 @@ struct GestureEngine {
             guard let point = new[id] else { continue }
             contacts[id] = point
             if canTap { tapContacts[id] = TapContact(origin: point, down: timestamps[id] ?? time) }
+        }
+        if let newest = added.last {
+            pointerResponse.reset(at: timestamps[newest] ?? time)
         }
         contactOrder.append(contentsOf: added)
         if contacts.count > 1 { lastTap = nil }
@@ -85,7 +92,8 @@ struct GestureEngine {
         return []
     }
 
-    mutating func move(_ updates: [Int: CGPoint], ending: Bool = false) -> [InputAction] {
+    mutating func move(_ updates: [Int: CGPoint], ending: Bool = false,
+                       timestamps: [Int: TimeInterval] = [:]) -> [InputAction] {
         let steering = contactOrder.last
         let oldSteeringPoint = steering.flatMap { contacts[$0] }
         for (id, point) in updates where contacts[id] != nil {
@@ -98,7 +106,7 @@ struct GestureEngine {
 
         if phase == .dragging {
             guard let id = steering, let previous = oldSteeringPoint, let point = updates[id] else { return [] }
-            return pointerMove(from: previous, to: point)
+            return pointerMove(from: previous, to: point, at: timestamps[id])
         }
 
         let current = center
@@ -128,7 +136,7 @@ struct GestureEngine {
         switch phase {
         case .moving:
             defer { previousCenter = current }
-            return pointerMove(from: previousCenter, to: current)
+            return pointerMove(from: previousCenter, to: current, at: steering.flatMap { timestamps[$0] })
         case .scrolling:
             let dx = current.x - previousCenter.x
             let dy = current.y - previousCenter.y
@@ -147,6 +155,7 @@ struct GestureEngine {
     mutating func hold(at time: TimeInterval) -> [InputAction] {
         guard let holdDeadline, time >= holdDeadline else { return [] }
         phase = .dragging
+        pointerResponse.reset(at: time)
         tapContacts.removeAll(keepingCapacity: true)
         lastTap = nil
         return [.dragBegin]
@@ -155,7 +164,8 @@ struct GestureEngine {
     mutating func end(_ ended: [Int: CGPoint], at time: TimeInterval,
                       timestamps: [Int: TimeInterval] = [:]) -> [InputAction] {
         guard ended.keys.contains(where: { contacts[$0] != nil }) else { return [] }
-        var actions = move(ended, ending: true)
+        let steering = contactOrder.last
+        var actions = move(ended, ending: true, timestamps: timestamps)
         actions += finishScroll(.ended)
         let point = center
         for id in ended.keys where contacts[id] != nil {
@@ -164,6 +174,9 @@ struct GestureEngine {
         }
         contactOrder.removeAll { ended[$0] != nil }
         if !contacts.isEmpty {
+            if phase == .dragging, let steering, ended[steering] != nil {
+                pointerResponse.reset(at: timestamps[steering] ?? time)
+            }
             // In a drag, the newest surviving contact already has its own
             // up-to-date position. A handoff produces zero pointer movement.
             if phase != .dragging {
@@ -210,7 +223,8 @@ struct GestureEngine {
     mutating func cancel() -> [InputAction] {
         let active = !contacts.isEmpty
         let scrollEnd = finishScroll(.cancelled)
-        self = GestureEngine(supportsNavigationGestures: supportsNavigationGestures)
+        self = GestureEngine(supportsNavigationGestures: supportsNavigationGestures,
+                             pointerPointsPerMillimeter: pointerPointsPerMillimeter)
         return active ? scrollEnd + [.releaseAll] : []
     }
 
@@ -314,13 +328,59 @@ struct GestureEngine {
         return [.gesture(dy < 0 ? .missionControl : .appExpose)]
     }
 
-    private func pointerMove(from previous: CGPoint, to point: CGPoint) -> [InputAction] {
+    private mutating func pointerMove(from previous: CGPoint, to point: CGPoint, at time: TimeInterval?) -> [InputAction] {
         guard point != previous else { return [] }
-        return [.move(dx: point.x - previous.x, dy: point.y - previous.y)]
+        let dx = point.x - previous.x, dy = point.y - previous.y
+        guard let pointerPointsPerMillimeter else { return [.move(dx: dx, dy: dy)] }
+        let scale = pointerResponse.scale(dx: dx, dy: dy, at: time, pointsPerMillimeter: pointerPointsPerMillimeter)
+        return [.move(dx: dx * scale, dy: dy * scale)]
     }
 
     private static func distance(_ a: CGPoint, _ b: CGPoint) -> CGFloat {
         hypot(a.x - b.x, a.y - b.y)
+    }
+}
+
+/// Maps measured finger speed (mm/s) to cursor travel (Mac display points/mm).
+/// Only real displacements produce output; filtering the speed never adds motion after lift.
+private struct UnfoldedPointerResponse {
+    private var lastTime: TimeInterval?
+    private var speed: CGFloat?
+    private var lastDirection = CGVector.zero
+
+    mutating func reset(at time: TimeInterval) {
+        lastTime = time
+        speed = nil
+        lastDirection = .zero
+    }
+
+    mutating func scale(dx: CGFloat, dy: CGFloat, at time: TimeInterval?, pointsPerMillimeter: CGFloat) -> CGFloat {
+        guard pointsPerMillimeter.isFinite, pointsPerMillimeter > 0 else { return 1 }
+        let elapsed = time.flatMap { t in lastTime.map { t - $0 } }
+        let reversed = lastDirection.dx * dx + lastDirection.dy * dy < 0
+        if reversed { speed = nil }
+        if let time, time.isFinite, let elapsed, elapsed > 0 {
+            let instant = hypot(dx, dy) / pointsPerMillimeter / max(0.001, elapsed)
+            let mix = -expm1(-elapsed / 0.016)
+            if let previous = speed, elapsed < 0.10 { speed = previous + (instant - previous) * mix }
+            else { speed = instant }
+        }
+        if let time, time.isFinite { lastTime = max(lastTime ?? time, time) }
+        lastDirection = CGVector(dx: dx, dy: dy)
+        return Self.travel(at: speed ?? 0) / pointsPerMillimeter
+    }
+
+    // Median native MacBook cursor travel per millimeter, by measured finger speed.
+    private static let knots: [(speed: CGFloat, travel: CGFloat)] = [
+        (22.1, 4.93), (55, 6.52), (104.6, 9.5), (157, 13.17), (261.6, 19.31), (342.8, 23.23)
+    ]
+
+    private static func travel(at speed: CGFloat) -> CGFloat {
+        for (a, b) in zip(knots, knots.dropFirst()) where speed < b.speed {
+            let fraction = max(0, (speed - a.speed) / (b.speed - a.speed))
+            return a.travel + (b.travel - a.travel) * fraction
+        }
+        return knots[knots.count - 1].travel
     }
 }
 

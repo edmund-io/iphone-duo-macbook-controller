@@ -13,6 +13,10 @@ fi
 
 xcrun swiftc Shared/WireMessage.swift Phone/GestureEngine.swift Phone/CanvasViewport.swift Tests/GestureTests.swift -o "$output/gestures"
 "$output/gestures"
+xcrun swiftc Shared/WireMessage.swift Phone/ThumbWheelMotion.swift Tests/ThumbWheelTests.swift -o "$output/thumbwheel"
+"$output/thumbwheel"
+xcrun swiftc Shared/WireMessage.swift Mac/NowPlayingObserver.swift Tests/NowPlayingObserverTests.swift -o "$output/nowplaying"
+"$output/nowplaying"
 xcrun swiftc Shared/WireMessage.swift Mac/MacInput.swift Mac/ShortcutCatalog.swift Tests/ReceiverTests.swift -o "$output/receiver"
 "$output/receiver"
 xcrun swiftc Shared/WireMessage.swift Shared/BluetoothAssist.swift Tests/AssistTests.swift -o "$output/assist"

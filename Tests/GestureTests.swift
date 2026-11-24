@@ -62,6 +62,7 @@ enum GestureTests {
         testDragHandoffs()
         testTapContactTiming()
         testSlowMovement()
+        testUnfoldedPointerResponse()
         testPinchAndScroll()
         testSwipes()
         testTapsAfterSpaceSwipe()
@@ -211,6 +212,49 @@ enum GestureTests {
 
     private static func pair(_ left: CGFloat, _ right: CGFloat, y: CGFloat = 0) -> [Int: CGPoint] {
         [1: CGPoint(x: left, y: y), 2: CGPoint(x: right, y: y)]
+    }
+
+    private static func testUnfoldedPointerResponse() {
+        let first = [1: CGPoint.zero]
+        func move(_ engine: inout GestureEngine, x: Double, time: Double, id: Int = 1) -> Double {
+            let result = engine.move([id: CGPoint(x: x, y: 0)], timestamps: [id: time])
+            guard result.count == 1, case let .move(dx, dy) = result[0], dy == 0 else {
+                preconditionFailure("Expected a horizontal pointer movement")
+            }
+            return dx
+        }
+        func stroke(duration: Double, folded: Bool = false) -> Double {
+            var engine = GestureEngine(pointerPointsPerMillimeter: folded ? nil : 5)
+            // Sensor times drive the curve even if OS callbacks arrive much later.
+            _ = engine.begin(first, at: 8, timestamps: [1: 0])
+            let dx = move(&engine, x: 12, time: duration)
+            precondition(engine.end([1: CGPoint(x: 12, y: 0)], at: 9, timestamps: [1: duration]).isEmpty)
+            return dx
+        }
+        precondition(stroke(duration: 0.005) > stroke(duration: 0.25))
+        precondition(stroke(duration: 0.005, folded: true) == 12)
+        precondition(stroke(duration: 0.25, folded: true) == 12)
+
+        var engine = GestureEngine(pointerPointsPerMillimeter: 5)
+        _ = engine.begin(first, at: 0)
+        _ = move(&engine, x: 50, time: 0.01)
+        // A reversal or a new touch never carries speed across the boundary.
+        let reversed = move(&engine, x: 38, time: 0.26)
+        precondition(abs(reversed + stroke(duration: 0.25)) < 0.000001)
+        precondition(engine.cancel() == [.releaseAll])
+        _ = engine.begin(first, at: 4)
+        precondition(engine.end(first, at: 4.08) == [.click(count: 1)])
+
+        _ = engine.begin(first, at: 5)
+        precondition(engine.hold(at: 5.46) == [.dragBegin])
+        _ = move(&engine, x: 70, time: 5.47)
+        precondition(engine.begin([2: CGPoint(x: 400, y: 0)], at: 6).isEmpty)
+        let afterHandoff = move(&engine, x: 412, time: 6.25, id: 2)
+        precondition(abs(afterHandoff - stroke(duration: 0.25)) < 0.000001)
+        precondition(engine.end([2: CGPoint(x: 412, y: 0)], at: 6.4).isEmpty)
+        precondition(engine.end([1: CGPoint(x: 70, y: 0)], at: 6.5) == [.dragEnd])
+        _ = engine.begin(pair(0,100), at: 7)
+        precondition(engine.move(pair(0,100,y:5), timestamps: [1:7.01, 2:7.01]) == [.scroll(dx:0,dy:5,phase:.began)])
     }
 
     private static func testSlowMovement() {

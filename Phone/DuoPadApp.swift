@@ -13,24 +13,27 @@ private enum PadMode: String {
 }
 
 private enum PadSheet: String, Identifiable {
-    case connection, controls, editDeck, guide
+    case connection, controls, editDeck, guide, nowPlaying
     var id: Self { self }
 }
 
 private struct PadLayout<Content: View>: View {
     @Environment(\.toolbarVerticalEdge) private var toolbarEdge
-    @ViewBuilder let content: (_ wide: Bool, _ usesSidebar: Bool) -> Content
+    @ViewBuilder let content: (_ wide: Bool, _ toolbarEdge: HorizontalEdge?) -> Content
 
     var body: some View {
         GeometryReader { proxy in
             let wide = proxy.size.width >= 600 && proxy.size.height >= 500
-            content(wide, !wide && toolbarEdge != nil)
+            content(wide, toolbarEdge)
         }
     }
 }
 
 private struct PadScreen: View {
     @StateObject private var connection = PadConnection()
+    @StateObject private var wheel = ThumbWheelSession()
+    @State private var hinge: DeviceHinge.Status?
+    @State private var lastToolbarEdge: HorizontalEdge = .trailing
     @Environment(\.scenePhase) private var scene
     @State private var mode = PadMode.trackpad
     @State private var sheet: PadSheet?
@@ -53,6 +56,7 @@ private struct PadScreen: View {
 
     private func selectMode(_ next: PadMode) {
         guard mode != next else { return }
+        wheel.cancel()
         mode = next
         if next == .pencil {
             if scene == .active, Self.pencilOSAvailable { connection.requestCanvas() }
@@ -64,19 +68,27 @@ private struct PadScreen: View {
     var body: some View {
         Group {
             if fullscreen {
-                surface
-                    .ignoresSafeArea(.container, edges: [.top, .horizontal])
-                    .safeAreaInset(edge: .bottom, spacing: 0) {
-                        dock.padding(.horizontal, 8).padding(.vertical, 3)
-                    }
-                    .background { trackpadBackground.ignoresSafeArea() }
-                    .toolbarVisibility(.hidden, for: .navigationBar, .statusBar)
+                PadLayout { wide, edge in
+                    let folded = isFolded(wide: wide)
+                    surface(unfolded: !folded)
+                        .ignoresSafeArea(.container, edges: [.top, .horizontal])
+                        .overlay(alignment: wheelAlignment(edge ?? lastToolbarEdge)) {
+                            if folded { thumbWheel.padding(4) }
+                        }
+                        .safeAreaInset(edge: .bottom, spacing: 0) {
+                            dock(folded: folded).padding(.horizontal, 8).padding(.vertical, 3)
+                        }
+                        .background { trackpadBackground.ignoresSafeArea() }
+                        .toolbarVisibility(.hidden, for: .navigationBar, .statusBar)
+                }
             } else {
                 standardLayout
             }
         }
         .persistentSystemOverlays(fullscreen && sheet == nil ? .hidden : .automatic)
+        .onGeometryChange(for: CGSize.self, of: { $0.size }) { _, _ in wheel.cancel() }
         .onChange(of: scene, initial: true) { _, new in
+            if new != .active { wheel.cancel() }
             switch new {
             case .active:
                 connection.start()
@@ -94,7 +106,20 @@ private struct PadScreen: View {
             if scene == .active { connection.start() }
         }
         .onHingeChange { old, new in
-            if old.hinge?.status != new.hinge?.status { cancelGeneration += 1 }
+            hinge = new.hinge?.status
+            if old.hinge?.status != new.hinge?.status {
+                cancelGeneration += 1
+                wheel.cancel()
+            }
+        }
+        .onChange(of: sheet) { _, _ in wheel.cancel() }
+        .onChange(of: fullscreen) { _, _ in wheel.cancel() }
+        .onChange(of: connection.inputSessionID) { _, _ in wheel.cancel() }
+        .onChange(of: connection.notice) { _, notice in
+            if notice != nil { wheel.cancel() }
+        }
+        .onChange(of: connection.nowPlaying == nil) { _, empty in
+            if empty && sheet == .nowPlaying { sheet = nil }
         }
         .sheet(item: $sheet) { item in
             NavigationStack {
@@ -112,7 +137,9 @@ private struct PadScreen: View {
 
     private var standardLayout: some View {
         NavigationStack {
-            PadLayout { wide, usesSidebar in
+            PadLayout { wide, edge in
+                let folded = isFolded(wide: wide)
+                let usesSidebar = (folded || !wide) && edge != nil
                 VStack(spacing: 10) {
                     if !usesSidebar {
                         HStack(spacing: 12) {
@@ -123,13 +150,16 @@ private struct PadScreen: View {
                             .pickerStyle(.segmented)
                             .frame(maxWidth: wide ? 360 : .infinity)
                             Spacer(minLength: 0)
-                            if !wide { controlsButton }
+                            if folded || !wide { controlsButton }
                         }
                     }
                     VStack(spacing: 0) {
-                        surface
-                        if wide {
-                            dock.padding(.horizontal, 8).padding(.vertical, 3)
+                        surface(unfolded: !folded)
+                            .overlay(alignment: wheelAlignment(edge ?? lastToolbarEdge)) {
+                                if folded && !usesSidebar { thumbWheel.padding(4) }
+                            }
+                        if wide && !folded {
+                            dock(folded: folded).padding(.horizontal, 8).padding(.vertical, 3)
                         }
                     }
                     .background { trackpadBackground }
@@ -139,6 +169,9 @@ private struct PadScreen: View {
                 .padding(.bottom, 6)
                 .navigationTitle(usesSidebar ? "" : connection.activeRoute.map { "Duo Pad · \($0)" } ?? "Duo Pad")
                 .navigationBarTitleDisplayMode(.inline)
+                .onChange(of: edge, initial: true) { _, side in
+                    if let side { lastToolbarEdge = side }
+                }
                 .toolbar {
                     ToolbarItem(placement: .topBarLeading) {
                         Button("Mac connection", systemImage: connectionSymbol) { sheet = .connection }
@@ -158,6 +191,11 @@ private struct PadScreen: View {
                         .visibilityPriority(.high)
                         ToolbarItem(placement: .topBarTrailing) { controlsButton }
                             .visibilityPriority(.high)
+                        if folded && mode == .trackpad && connection.connected {
+                            ToolbarItem(placement: .bottomBar) { thumbWheel }
+                                .axisBehavior(.verticalPreferred)
+                                .visibilityPriority(.high)
+                        }
                         ToolbarOverflowMenu { options }
                     } else {
                         ToolbarItem(placement: .topBarTrailing) {
@@ -180,8 +218,47 @@ private struct PadScreen: View {
         }
     }
 
+    private func isFolded(wide: Bool) -> Bool {
+        hinge.map { $0 == .closed } ?? !wide
+    }
+
+    private func wheelAlignment(_ side: HorizontalEdge) -> Alignment {
+        side == .leading ? .bottomLeading : .bottomTrailing
+    }
+
+    @ViewBuilder private var thumbWheel: some View {
+        if mode == .trackpad, sheet == nil, scene == .active, connection.notice == nil,
+           let sessionID = connection.inputSessionID {
+            ThumbWheel(session: wheel) { action in
+                guard connection.inputSessionID == sessionID else { return }
+                connection.send(.input(action))
+            }
+            .frame(width: 44)
+            .frame(minHeight: 44, idealHeight: 90, maxHeight: 90)
+            .id(sessionID)
+            .id(cancelGeneration)
+        }
+    }
+
     private var controlsButton: some View {
-        Button("Controls", systemImage: "square.grid.2x2") { sheet = .controls }
+        Button { sheet = .controls } label: {
+            Label {
+                Text("Controls")
+            } icon: {
+                Image(systemName: "square.grid.2x2")
+                    .overlay(alignment: .bottomTrailing) {
+                        if connection.nowPlaying?.playing == true {
+                            Circle().fill(.tint)
+                                .frame(width: 7, height: 7)
+                                .padding(1)
+                                .background(.background, in: Circle())
+                                .offset(x: 3, y: 3)
+                        }
+                    }
+            }
+        }
+        .accessibilityLabel("Controls")
+        .accessibilityValue(connection.nowPlaying?.playing == true ? "Media playing" : "")
     }
 
     @ViewBuilder private var options: some View {
@@ -198,12 +275,22 @@ private struct PadScreen: View {
         }
     }
 
-    private var dock: some View {
+    private func dock(folded: Bool) -> some View {
         HStack(spacing: 6) {
-            if buttons.isEmpty {
+            if buttons.isEmpty && (folded || connection.nowPlaying == nil) {
                 Spacer(minLength: 0)
             } else {
-                DeckControls(buttons: buttons, connection: connection, haptics: haptics, inRow: true)
+                DeckControls(buttons: buttons, connection: connection, haptics: haptics, inRow: true,
+                             openNowPlaying: folded ? nil : { sheet = .nowPlaying })
+            }
+            if fullscreen && folded, let item = connection.nowPlaying {
+                Button { sheet = .nowPlaying } label: {
+                    Image(systemName: item.playing ? "waveform" : "pause.circle")
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .accessibilityLabel("Now playing, " + item.title)
+                .accessibilityIdentifier("Now Playing indicator")
             }
             if fullscreen {
                 Menu {
@@ -237,7 +324,7 @@ private struct PadScreen: View {
         if mode == .trackpad { TrackpadBackground().allowsHitTesting(false).accessibilityHidden(true) }
     }
 
-    @ViewBuilder private var surface: some View {
+    @ViewBuilder private func surface(unfolded: Bool) -> some View {
         ZStack {
             if mode == .pencil {
                 RoundedRectangle(cornerRadius: fullscreen ? 0 : 16).fill(Color(uiColor: .secondarySystemBackground))
@@ -267,7 +354,7 @@ private struct PadScreen: View {
                 ContentUnavailableView("Pencil needs iOS 27.2", systemImage: "applepencil", description: Text("Update the Duo to use a USB-C Apple Pencil."))
             } else if let sessionID = connection.inputSessionID {
                 if mode == .trackpad {
-                    trackpad(sessionID: sessionID)
+                    trackpad(sessionID: sessionID, unfolded: unfolded)
                 } else if connection.supportsWindowCanvas {
                     windowCanvas(sessionID: sessionID)
                 } else {
@@ -320,9 +407,10 @@ private struct PadScreen: View {
         }
     }
 
-    private func trackpad(sessionID: UUID) -> some View {
+    private func trackpad(sessionID: UUID, unfolded: Bool) -> some View {
         TouchSurface(enabled: scene == .active && sheet == nil,
-                     haptics: haptics, supportsNavigationGestures: connection.supportsNavigationGestures) {
+                     haptics: haptics, supportsNavigationGestures: connection.supportsNavigationGestures,
+                     unfolded: unfolded, onContactsChanged: wheel.padContactsChanged) {
             guard connection.inputSessionID == sessionID else { return }
             connection.send(.input($0))
         }
@@ -347,12 +435,17 @@ private struct PadScreen: View {
                     LabeledContent("Click / double-click", value: "Tap once / twice")
                     LabeledContent("Right-click", value: "Tap two fingers down together, then lift")
                     LabeledContent("Scroll", value: "Slide two fingers")
+                    LabeledContent("Folded scroll wheel", value: "Slide your thumb up to read farther down. Flick to coast, then touch to stop.")
+                    LabeledContent("Unfolded pointer", value: "Move slowly to aim. Sweep quickly to travel farther.")
                     LabeledContent("Drag and drop", value: "Hold for the haptic, move, then lift the last finger")
                     LabeledContent("Continue a drag", value: "Add another finger to steer. Keep one finger down as you replace the other.")
                     LabeledContent("Zoom in / out", value: "Spread / pinch two fingers in Safari, Chrome, or Preview")
                     LabeledContent("Next / previous Space", value: "Swipe three fingers left / right")
                     LabeledContent("Mission Control / App Exposé", value: "Swipe three fingers up / down")
                     LabeledContent("Browser Back / Forward", value: "Swipe four fingers right / left in Safari or Chrome")
+                }
+                Section("Now Playing") {
+                    Text("Tap the artwork in the control row for playback details. When folded, open Controls or use the playback indicator in fullscreen.")
                 }
                 Section("Pencil") {
                     Text("Switch to Pencil, then choose your document window in the picker on your Mac. Select a brush in the Mac app and draw directly on the document on your Duo.")
@@ -363,7 +456,18 @@ private struct PadScreen: View {
             .navigationTitle("Gesture guide")
             .navigationBarTitleDisplayMode(.inline)
         case .controls:
-            DeckControls(buttons: buttons, connection: connection, haptics: haptics, inRow: false)
+            VStack(alignment: .leading, spacing: 12) {
+                if let item = connection.nowPlaying {
+                    NavigationLink {
+                        NowPlayingDetails(connection: connection)
+                    } label: {
+                        NowPlayingCard(item: item, artwork: connection.nowPlayingArtwork)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("Now Playing card")
+                }
+                DeckControls(buttons: buttons, connection: connection, haptics: haptics, inRow: false)
+            }
                 .padding()
                 .navigationTitle("Controls")
                 .navigationBarTitleDisplayMode(.inline)
@@ -372,6 +476,8 @@ private struct PadScreen: View {
                         NavigationLink("Edit") { editor }
                     }
                 }
+        case .nowPlaying:
+            NowPlayingDetails(connection: connection)
         case .editDeck:
             editor
         }
