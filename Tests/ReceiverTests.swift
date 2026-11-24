@@ -76,7 +76,38 @@ enum ReceiverTests {
         precondition(ShortcutCatalog.select(id: "--help", from: shortcuts) == nil)
         motionChecks()
         navigationChecks()
+        windowPencilChecks()
         print("Receiver input, navigation, media key, and shortcut catalog checks passed.")
+    }
+
+    static func windowPencilChecks() {
+        var events: [CGEvent] = []
+        let input = MacInput(post: { events.append($0) })
+        var available = true
+        var lifts = 0
+        input.windowPencilPoint = { x, y, revision, _ in
+            guard available, revision == 7 else { return nil }
+            return CGPoint(x: -800 + x * 600, y: 150 + y * 300)
+        }
+        input.windowStrokeEnded = { lifts += 1 }
+        input.handle(.windowPencilDown(revision: 6, x: 0.5, y: 0.5))
+        precondition(events.isEmpty)
+        input.handle(.windowPencilDown(revision: 7, x: 0.5, y: 0.5))
+        input.handle(.move(dx: 10, dy: 10))
+        input.handle(.pencilMove(x: 1, y: 1))
+        input.handle(.windowPencilMove(revision: 7, x: 1, y: 0))
+        // Another window covers the tip. Release at the last accepted point.
+        available = false
+        input.handle(.windowPencilMove(revision: 7, x: 0.2, y: 0.1))
+        available = true
+        input.handle(.windowPencilMove(revision: 7, x: 0.2, y: 0.1))
+        input.handle(.pencilUp)
+        precondition(events.map(\.type) == [.leftMouseDown, .leftMouseDragged, .leftMouseUp])
+        precondition(events.map(\.location) == [CGPoint(x: -500, y: 300), CGPoint(x: -200, y: 150), CGPoint(x: -200, y: 150)])
+        input.handle(.windowPencilDown(revision: 7, x: 0, y: 1))
+        input.releaseWindowPencil()
+        input.releaseAll()
+        precondition(lifts == 2 && events.suffix(2).map(\.type) == [.leftMouseDown, .leftMouseUp])
     }
 
     static func motionChecks() {

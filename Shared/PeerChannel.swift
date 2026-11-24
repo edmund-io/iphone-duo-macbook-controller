@@ -13,6 +13,11 @@ final class PeerChannel {
     private(set) var routeLabel: String?
 
     private let connection: NWConnection
+    var activeInterface: NWInterface? {
+        guard let path = connection.currentPath else { return nil }
+        return path.localEndpoint?.interface ?? path.remoteEndpoint?.interface ??
+            (path.availableInterfaces.count == 1 ? path.availableInterfaces.first : nil)
+    }
     private let encoder = JSONEncoder()
     private let decoder = JSONDecoder()
     private var buffer = Data()

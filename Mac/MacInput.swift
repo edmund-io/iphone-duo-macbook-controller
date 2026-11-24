@@ -5,7 +5,11 @@ import IOKit.hidsystem
 
 /// Converts a paired phone's input into Quartz events. All calls run on the main thread.
 final class MacInput {
-    private enum Hold { case drag, pencil }
+    private enum Hold { case drag, pencil, windowPencil }
+
+    // Shared-window strokes require a fresh hit test in desktop coordinates for each sample.
+    var windowPencilPoint: ((_ x: Double, _ y: Double, _ revision: UInt64, _ begin: Bool) -> CGPoint?)?
+    var windowStrokeEnded: () -> Void = {}
 
     private let readCursor: () -> CGPoint
     private let post: (CGEvent) -> Void
@@ -106,9 +110,14 @@ final class MacInput {
     }
 
     private func endHold() {
-        guard hold != nil else { return }
+        guard let previous = hold else { return }
         mouse(.leftMouseUp, at: currentPoint())
         hold = nil
+        if previous == .windowPencil { windowStrokeEnded() }
+    }
+
+    func releaseWindowPencil() {
+        if hold == .windowPencil { endHold() }
     }
 
     func releaseAll() {
@@ -121,7 +130,7 @@ final class MacInput {
     func handle(_ action: InputAction) {
         switch action {
         case let .move(dx, dy):
-            guard hold != .pencil, dx.isFinite, dy.isFinite else { return }
+            guard hold != .pencil, hold != .windowPencil, dx.isFinite, dy.isFinite else { return }
             let start = currentPoint()
             let point = bounded(CGPoint(x: start.x + min(max(dx, -65_535), 65_535),
                                         y: start.y + min(max(dy, -65_535), 65_535)))
@@ -152,8 +161,19 @@ final class MacInput {
             guard hold == .pencil, let point = pencilPoint(x: x, y: y) else { return }
             let start = currentPoint()
             mouse(.leftMouseDragged, at: point, from: start)
+        case let .windowPencilDown(revision, x, y):
+            endHold()
+            guard let point = windowPencilPoint?(x, y, revision, true) else { return }
+            begin(.windowPencil, at: point)
+        case let .windowPencilMove(revision, x, y):
+            guard hold == .windowPencil else { return }
+            guard let point = windowPencilPoint?(x, y, revision, false) else {
+                releaseWindowPencil()
+                return
+            }
+            mouse(.leftMouseDragged, at: point, from: currentPoint())
         case .pencilUp:
-            if hold == .pencil { endHold() }
+            if hold == .pencil || hold == .windowPencil { endHold() }
         case .releaseAll:
             releaseAll()
         case let .gesture(gesture):

@@ -10,6 +10,7 @@ enum DuoNetwork {
     static let keyText = "0001-0203-0405-0607-0809-0A0B-0C0D-0E0F"
     static let key = Data(0..<16)
     static var attempts = 0
+    static func newKey() throws -> Data { key }
     static func decodeKey(_ text: String) -> Data? { text == keyText ? key : nil }
     static func isDirectInterface(_ interface: NWInterface) -> Bool { interface.type == .loopback }
     static func isDirectPath(_ path: NWPath?) -> Bool { path?.usesInterfaceType(.loopback) == true }
@@ -69,6 +70,7 @@ enum ReconnectTests {
         first.pair(peer: name, key: DuoNetwork.keyText)
         wait("first pairing requests assistance") { first.connected && assistRequests == 1 }
         precondition(savedDirectInterface() == "lo0")
+        checkCanvas(first, channel: channels.last!)
         first.stop()
 
         let initialAttempts = DuoNetwork.attempts
@@ -112,6 +114,75 @@ enum ReconnectTests {
         precondition(!forgotten.checkingSavedPairing && forgotten.pairedPeer == nil && !forgotten.connected)
         forgotten.stop()
         print("Reconnect passed: pair once, foreground, connection loss, Keychain unlock and retry, direct assist requests, and forget.")
+    }
+
+    static func checkCanvas(_ phone: PadConnection, channel: PeerChannel) {
+        phone.requestCanvas()
+        precondition(!phone.canvasRequested, "An old receiver never gets a window request")
+        let oldHandler = channel.onMessage
+        defer { channel.onMessage = oldHandler }
+        var messages: [WireMessage] = []
+        channel.onMessage = { messages.append($0); oldHandler($0) }
+        channel.send(.welcome(aspectRatio: 1.6, supportsNavigationGestures: true, supportsBluetoothAssist: true,
+                              supportsWindowCanvas: true))
+        wait("canvas negotiation") { phone.supportsWindowCanvas }
+        phone.requestCanvas()
+        phone.requestCanvas()
+        wait("single canvas request") { messages.contains { if case .requestCanvas = $0 { return true }; return false } }
+        let requests: [UUID] = messages.compactMap { if case let .requestCanvas(id) = $0 { return id }; return nil }
+        precondition(requests.count == 1)
+        let id = requests[0]
+        let frame = CanvasVideoFrame(revision: 10, width: 640, height: 480, sps: Data([0x67, 1]),
+                                     pps: Data([0x68, 1]), avcc: Data([0,0,0,1,0x65]))
+
+        func offer(_ sender: CanvasVideoSender, generation: UUID) {
+            sender.start(interface: channel.activeInterface, direct: true, onOffer: { port, key in
+                channel.send(.canvasOffer(id: id, port: port, key: key, generation: generation))
+            }, onReady: {}, onFailure: { fatalError($0) })
+            sender.send(frame)
+        }
+        var sender = CanvasVideoSender()
+        let firstGeneration = UUID()
+        offer(sender, generation: firstGeneration)
+        wait("production phone frame") { phone.canvasFrames.value == frame }
+        channel.send(.canvasStatus(id: id, message: "Covered", ended: false))
+        wait("covered target preserves static frame") { phone.canvasStatus == "Covered" }
+        precondition(phone.canvasFrames.value == frame)
+        phone.send(.input(.windowPencilDown(revision: 10, x: 0.3, y: 0.5)))
+        precondition(phone.canvasStatus == "Covered", "Keep the warning until the Mac accepts an uncovered target")
+        phone.send(.input(.pencilUp))
+        let interruption = phone.canvasInterruption
+        channel.send(.canvasStatus(id: id, message: "", ended: false))
+        wait("recovered target") { phone.canvasStatus == nil }
+        precondition(phone.canvasInterruption == interruption, "A successful retry must not interrupt its new stroke")
+        channel.send(.canvasStatus(id: id, message: "Geometry updated", ended: false, clearFrame: true,
+                                   minimumRevision: 10))
+        phone.send(.input(.windowPencilDown(revision: 10, x: 0.2, y: 0.7)))
+        wait("visible frame input uses ordered channel") {
+            messages.contains { if case .numberedControl(_, .input(.windowPencilDown(10, 0.2, 0.7))) = $0 { return true }; return false }
+        }
+        precondition(phone.canvasFrames.value == frame)
+
+        // A closed old generation reports its failure to the receiver without terminating
+        // the request while the person is still choosing a different window in the Mac picker.
+        sender.stop()
+        wait("loss identifies exact offer") { messages.contains(.canvasVideoLost(id: id, generation: firstGeneration)) }
+        precondition(phone.canvasRequested && phone.canvasFrames.value == nil)
+        sender = CanvasVideoSender()
+        offer(sender, generation: UUID())
+        wait("replacement window on same control session") { phone.canvasFrames.value == frame }
+        channel.send(.canvasStatus(id: id, message: "Geometry updated", ended: false, clearFrame: true,
+                                   minimumRevision: 11))
+        wait("geometry invalidation") { phone.canvasFrames.value == nil }
+        sender.send(frame)
+        let latest = CanvasVideoFrame(revision: 11, width: frame.width, height: frame.height, sps: frame.sps,
+                                      pps: frame.pps, avcc: frame.avcc)
+        sender.send(latest)
+        wait("new revision after resize") { phone.canvasFrames.value == latest }
+        phone.stopCanvas()
+        wait("explicit stop on paired session") { messages.contains(.stopCanvas(id: id)) }
+        precondition(!phone.canvasRequested && phone.canvasFrames.value == nil && phone.connected)
+        sender.stop()
     }
 
     static func savedDirectInterface() -> String? {

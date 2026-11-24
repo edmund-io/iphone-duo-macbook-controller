@@ -7,6 +7,7 @@ final class ReceiverModel: ObservableObject {
     @Published private(set) var connected = false
     @Published private(set) var pairingKey = ""
     @Published private(set) var accessibility = false
+    @Published private(set) var canvasStatus: String?
     @Published var directEnabled = UserDefaults.standard.bool(forKey: "allowDirectWiFi") {
         didSet {
             UserDefaults.standard.set(directEnabled, forKey: "allowDirectWiFi")
@@ -16,6 +17,10 @@ final class ReceiverModel: ObservableObject {
 
     private let server = ReceiverServer()
     private let input = MacInput()
+    private let canvas = WindowCanvas()
+    private var canvasID: UUID?
+    private var video: CanvasVideoSender?
+    private var videoGeneration: UUID?
     private var catalog: [MacShortcut] = []
     private var loadingCatalog = false
     private var runningShortcut = false
@@ -25,6 +30,20 @@ final class ReceiverModel: ObservableObject {
     private var displayObserver: NSObjectProtocol?
 
     func start() {
+        input.windowPencilPoint = { [weak canvas] x, y, revision, begin in
+            canvas?.point(x: x, y: y, revision: revision, begin: begin)
+        }
+        input.windowStrokeEnded = { [weak canvas] in canvas?.endStroke() }
+        canvas.onRelease = { [weak input] in input?.releaseWindowPencil() }
+        canvas.onWindowSelected = { [weak self] in self?.startCanvasVideo() }
+        canvas.onSample = { [weak self] encode in self?.video?.submitLatest(encode) }
+        canvas.onStatus = { [weak self] message, clearFrame in
+            guard let self, let id = self.canvasID else { return }
+            self.canvasStatus = message.isEmpty ? "Sharing your drawing window with the Duo." : message
+            self.server.send(.canvasStatus(id: id, message: message, ended: false,
+                                           clearFrame: clearFrame, minimumRevision: clearFrame ? self.canvas.minimumRevision : nil))
+        }
+        canvas.onStop = { [weak self] reason in self?.stopCanvas(reason) }
         server.onMessage = { [weak self] message in self?.receive(message) }
         server.onConnectionChange = { [weak self] connected in self?.connectionChanged(connected) }
         server.onStatus = { [weak self] status in self?.status = status }
@@ -46,6 +65,7 @@ final class ReceiverModel: ObservableObject {
     }
 
     func stop() {
+        stopCanvas()
         input.releaseAll()
         permissionsTimer?.invalidate()
         if let displayObserver { NotificationCenter.default.removeObserver(displayObserver) }
@@ -53,6 +73,7 @@ final class ReceiverModel: ObservableObject {
     }
 
     func forget() {
+        stopCanvas()
         input.releaseAll()
         server.forget()
         pairingKey = server.pairingKey
@@ -85,6 +106,7 @@ final class ReceiverModel: ObservableObject {
     }
 
     private func connectionChanged(_ isConnected: Bool) {
+        stopCanvas(notify: false)
         input.releaseAll()
         session = UUID()
         sentPermissionNotice = false
@@ -100,7 +122,7 @@ final class ReceiverModel: ObservableObject {
 
     private func sendWelcome() {
         server.send(.welcome(aspectRatio: input.displayAspectRatio, supportsNavigationGestures: true,
-                             supportsBluetoothAssist: server.canAssistActiveSession ? true : nil))
+                             supportsBluetoothAssist: server.usesDirectWiFi ? true : nil, supportsWindowCanvas: true))
     }
 
     private func receive(_ message: WireMessage) {
@@ -109,7 +131,21 @@ final class ReceiverModel: ObservableObject {
         case let .input(action):
             switch action {
             case .releaseAll, .dragEnd, .pencilUp: input.handle(action)
+            case .pencilDown, .pencilMove:
+                // A window session must never fall back to screen-wide coordinates.
+                if canvasID == nil, canPost() { input.handle(action) }
             default: if canPost() { input.handle(action) }
+            }
+        case let .requestCanvas(id):
+            guard canvasID != id else { return }
+            stopCanvas()
+            canvasID = id
+            chooseCanvasWindow()
+        case let .stopCanvas(id):
+            if canvasID == id { stopCanvas(notify: false) }
+        case let .canvasVideoLost(id, generation):
+            if canvasID == id, videoGeneration == generation {
+                stopCanvas("The window preview disconnected. Share the window again.")
             }
         case let .media(key):
             if canPost() { input.media(key) }
@@ -120,6 +156,47 @@ final class ReceiverModel: ObservableObject {
         default:
             break
         }
+    }
+
+    func chooseCanvasWindow() {
+        guard canvasID != nil else { return }
+        input.releaseAll()
+        videoGeneration = nil
+        video?.stop()
+        video = nil
+        canvasStatus = "Choose a drawing window on this Mac."
+        canvas.chooseWindow()
+    }
+
+    private func startCanvasVideo() {
+        guard let id = canvasID else { return }
+        video?.stop()
+        let sender = CanvasVideoSender()
+        let generation = UUID()
+        videoGeneration = generation
+        video = sender
+        sender.start(interface: server.activeInterface, direct: server.usesDirectWiFi, onOffer: { [weak self, weak sender] port, key in
+            guard let self, let sender, self.video === sender else { return }
+            self.server.send(.canvasOffer(id: id, port: port, key: key, generation: generation))
+        }, onReady: { [weak self, weak sender] in
+            guard let self, let sender, self.video === sender else { return }
+            self.canvasStatus = "Sharing your drawing window with the Duo."
+        }, onFailure: { [weak self, weak sender] reason in
+            guard let self, let sender, self.video === sender else { return }
+            self.stopCanvas(reason)
+        })
+    }
+
+    func stopCanvas(_ reason: String = "Window sharing ended.", notify: Bool = true) {
+        guard let id = canvasID else { return }
+        canvasID = nil
+        videoGeneration = nil
+        input.releaseWindowPencil()
+        video?.stop()
+        video = nil
+        canvas.stop()
+        canvasStatus = nil
+        if notify { server.send(.canvasStatus(id: id, message: reason, ended: true)) }
     }
 
     private func loadCatalog() {

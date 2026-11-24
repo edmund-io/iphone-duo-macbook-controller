@@ -30,6 +30,8 @@ private struct PadScreen: View {
     @State private var mode = PadMode.trackpad
     @State private var sheet: PadSheet?
     @State private var cancelGeneration = 0
+    @State private var blankPencil = false
+    @State private var fitRequest = 0
     @AppStorage("hapticsEnabled") private var haptics = true
     @AppStorage("deckButtons") private var deckData = Data()
     @AppStorage("fullscreen") private var fullscreen = false
@@ -64,11 +66,19 @@ private struct PadScreen: View {
             case .active:
                 connection.start()
             case .inactive:
+                connection.stopCanvas()
                 connection.send(.input(.releaseAll))
             default:
+                connection.stopCanvas()
                 connection.send(.input(.releaseAll))
                 connection.stop()
                 if sheet == .connection && connection.pairedPeer != nil { sheet = nil }
+            }
+        }
+        .onChange(of: mode) { _, next in
+            if next != .pencil {
+                connection.stopCanvas()
+                blankPencil = false
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.protectedDataDidBecomeAvailableNotification)) { _ in
@@ -160,9 +170,28 @@ private struct PadScreen: View {
     }
 
     @ViewBuilder private var options: some View {
+        canvasActions
         Button("Enter Fullscreen", systemImage: "arrow.up.left.and.arrow.down.right") { fullscreen = true }
         Button("Gesture guide", systemImage: "hand.draw") { sheet = .guide }
         Toggle("Haptic feedback", systemImage: "waveform", isOn: $haptics)
+    }
+
+    @ViewBuilder private var canvasActions: some View {
+        if mode == .pencil, connection.supportsWindowCanvas, Self.pencilOSAvailable {
+            if connection.canvasRequested {
+                Button("Fit window", systemImage: "arrow.up.left.and.down.right.magnifyingglass") { fitRequest += 1 }
+                Button("Stop sharing", systemImage: "stop.circle") { connection.stopCanvas() }
+                Button("Use blank surface", systemImage: "rectangle") {
+                    connection.stopCanvas()
+                    blankPencil = true
+                }
+            } else if blankPencil {
+                Button("Share Mac window", systemImage: "macwindow") {
+                    blankPencil = false
+                    connection.requestCanvas()
+                }
+            }
+        }
     }
 
     private var dock: some View {
@@ -174,6 +203,7 @@ private struct PadScreen: View {
             }
             if fullscreen {
                 Menu {
+                    canvasActions
                     Button(mode == .trackpad ? "Switch to Pencil" : "Switch to Trackpad",
                            systemImage: mode == .trackpad ? "applepencil" : "hand.point.up.left") {
                         mode = mode == .trackpad ? .pencil : .trackpad
@@ -220,28 +250,75 @@ private struct PadScreen: View {
             } else if mode == .pencil && !Self.pencilOSAvailable {
                 ContentUnavailableView("Pencil needs iOS 27.2", systemImage: "applepencil", description: Text("Update the Duo to use a USB-C Apple Pencil."))
             } else if let sessionID = connection.inputSessionID {
-                TouchSurface(mode: mode, enabled: scene == .active && sheet == nil, aspectRatio: connection.aspectRatio,
-                             haptics: haptics, supportsNavigationGestures: connection.supportsNavigationGestures) {
-                    guard connection.inputSessionID == sessionID else { return }
-                    connection.send(.input($0))
-                }
-                .id(sessionID)
-                .id(cancelGeneration)
-                .clipShape(RoundedRectangle(cornerRadius: fullscreen ? 0 : 16))
-                if mode == .pencil && !fullscreen {
-                    VStack {
-                        Spacer()
-                        Text("Draw inside the frame with Apple Pencil")
-                            .font(.caption)
-                            .padding(6)
-                            .background(.thinMaterial, in: Capsule())
-                    }
-                    .padding(.bottom, 6)
-                    .allowsHitTesting(false)
+                if mode == .pencil && connection.supportsWindowCanvas && !blankPencil {
+                    windowCanvas(sessionID: sessionID)
+                } else {
+                    padSurface(sessionID: sessionID)
                 }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    @ViewBuilder private func windowCanvas(sessionID: UUID) -> some View {
+        if scene != .active {
+            Color(uiColor: .secondarySystemBackground)
+        } else if connection.canvasRequested {
+            CanvasSurface(frames: connection.canvasFrames, enabled: sheet == nil,
+                          fitRequest: fitRequest, interruption: connection.canvasInterruption) { action in
+                guard connection.inputSessionID == sessionID, connection.canvasRequested else { return }
+                connection.send(.input(action))
+            } decodeFailed: {
+                guard connection.inputSessionID == sessionID, connection.canvasRequested else { return }
+                connection.stopCanvas()
+                connection.notice = "Couldn’t display the Mac window. Try sharing it again."
+            }
+            .id(sessionID)
+            .id(cancelGeneration)
+            .clipShape(RoundedRectangle(cornerRadius: fullscreen ? 0 : 16))
+            if let status = connection.canvasStatus {
+                VStack {
+                    Text(status)
+                        .font(.callout)
+                        .padding(8)
+                        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8))
+                    Spacer()
+                }
+                .padding(8)
+                .allowsHitTesting(false)
+            }
+        } else {
+            VStack(spacing: 10) {
+                Text(connection.canvasStatus ?? "Choose a Mac window to draw on.")
+                    .multilineTextAlignment(.center)
+                Button("Share Mac window", systemImage: "macwindow") { connection.requestCanvas() }
+                    .buttonStyle(.borderedProminent)
+                Button("Use blank surface") { blankPencil = true }
+            }
+            .padding()
+        }
+    }
+
+    @ViewBuilder private func padSurface(sessionID: UUID) -> some View {
+        TouchSurface(mode: mode, enabled: scene == .active && sheet == nil, aspectRatio: connection.aspectRatio,
+                     haptics: haptics, supportsNavigationGestures: connection.supportsNavigationGestures) {
+            guard connection.inputSessionID == sessionID else { return }
+            connection.send(.input($0))
+        }
+        .id(sessionID)
+        .id(cancelGeneration)
+        .clipShape(RoundedRectangle(cornerRadius: fullscreen ? 0 : 16))
+        if mode == .pencil && !fullscreen {
+            VStack {
+                Spacer()
+                Text("Draw inside the frame with Apple Pencil")
+                    .font(.caption)
+                    .padding(6)
+                    .background(.thinMaterial, in: Capsule())
+            }
+            .padding(.bottom, 6)
+            .allowsHitTesting(false)
+        }
     }
 
     private static var pencilOSAvailable: Bool {
@@ -268,7 +345,9 @@ private struct PadScreen: View {
                     LabeledContent("Browser Back / Forward", value: "Swipe four fingers right / left in Safari or Chrome")
                 }
                 Section("Pencil") {
-                    Text("Open the Duo flat and connect a USB-C Apple Pencil. Focus a drawing app on your Mac and select its brush. Each point in the frame maps to the same point on the Mac display.")
+                    Text("Tap Share Mac window and choose the document on your Mac. Select a brush in the drawing app, then touch the document on the Duo with Apple Pencil.")
+                    LabeledContent("Zoom or pan the window", value: "Pinch or slide two fingers between strokes. Choose Fit window in the options menu to reset.")
+                    LabeledContent("Blank surface", value: "Each point in the outlined frame maps to the same point on the Mac’s main display.")
                 }
             }
             .navigationTitle("Gesture guide")

@@ -4,7 +4,14 @@ cd "$(dirname "$0")/.."
 output=$(mktemp -d "${TMPDIR:-/tmp}/duopad-tests.XXXXXX")
 trap 'rm -rf "$output"' EXIT
 
-xcrun swiftc Shared/WireMessage.swift Phone/GestureEngine.swift Tests/GestureTests.swift -o "$output/gestures"
+if [ "${1:-}" = "--window-capture" ]; then
+    xcrun swiftc Shared/Pairing.swift Shared/CanvasVideo.swift Shared/WireMessage.swift Mac/CanvasEncoder.swift \
+        Mac/WindowCanvas.swift Mac/MacInput.swift Phone/CanvasDecoder.swift Tests/WindowCanvasIntegration.swift -o "$output/window-capture"
+    "$output/window-capture"
+    exit
+fi
+
+xcrun swiftc Shared/WireMessage.swift Phone/GestureEngine.swift Phone/CanvasViewport.swift Tests/GestureTests.swift -o "$output/gestures"
 "$output/gestures"
 xcrun swiftc Shared/WireMessage.swift Mac/MacInput.swift Mac/ShortcutCatalog.swift Tests/ReceiverTests.swift -o "$output/receiver"
 "$output/receiver"
@@ -12,6 +19,11 @@ xcrun swiftc Shared/WireMessage.swift Shared/BluetoothAssist.swift Tests/AssistT
 "$output/assist"
 xcrun swiftc Shared/*.swift Mac/BluetoothMotionReceiver.swift Mac/ReceiverServer.swift Phone/ConnectionRoute.swift Tests/TransportTests.swift -o "$output/transport"
 "$output/transport"
-xcrun swiftc Shared/WireMessage.swift Shared/BluetoothAssist.swift Shared/PeerChannel.swift Phone/ConnectionRoute.swift \
+xcrun swiftc Shared/WireMessage.swift Shared/BluetoothAssist.swift Shared/PeerChannel.swift Shared/CanvasVideo.swift Phone/ConnectionRoute.swift \
     Phone/BluetoothMotionPeripheral.swift Phone/PadConnection.swift Tests/ReconnectTests.swift -o "$output/reconnect"
 "$output/reconnect" -directWiFiEnabled YES
+
+xcrun swiftc Shared/Pairing.swift Shared/WireMessage.swift Shared/PeerChannel.swift Shared/CanvasVideo.swift Tests/CanvasVideoTests.swift -o "$output/canvasvideo"
+"$output/canvasvideo"
+xcrun swiftc Shared/Pairing.swift Shared/CanvasVideo.swift Mac/CanvasEncoder.swift Phone/CanvasDecoder.swift Tests/CanvasCodecTests.swift -o "$output/codec"
+"$output/codec"

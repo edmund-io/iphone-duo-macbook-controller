@@ -68,7 +68,41 @@ enum GestureTests {
         testPinchAndScroll()
         testSwipes()
         testOlderReceiver()
-        print("Trackpad gesture and drawing-area checks passed.")
+        testCanvasViewport()
+        print("Trackpad gesture, drawing-area, and window canvas viewport checks passed.")
+    }
+
+    private static func testCanvasViewport() {
+        var view = CanvasViewport()
+        let bounds = CGRect(x: 20, y: 40, width: 400, height: 400)
+        let size = CGSize(width: 1600, height: 800)
+        view.fit(bounds: bounds, imageSize: size)
+        let fitted = CGRect(x: 20, y: 140, width: 400, height: 200)
+        precondition(view.imageRect == fitted)
+        precondition(view.normalized(CGPoint(x: 200, y: 139)) == nil)
+        for fraction in [CGPoint(x: 0.02, y: 0.02), CGPoint(x: 0.98, y: 0.02),
+                         CGPoint(x: 0.5, y: 0.5), CGPoint(x: 0.02, y: 0.98), CGPoint(x: 0.98, y: 0.98)] {
+            let tip = CGPoint(x: fitted.minX + fitted.width * fraction.x, y: fitted.minY + fitted.height * fraction.y)
+            guard let unit = view.normalized(tip) else { fatalError("Lost target in fitted image") }
+            precondition(hypot(unit.x - fraction.x, unit.y - fraction.y) < 1e-9)
+        }
+        let center = CGPoint(x: 220, y: 240)
+        let pan = CGPoint(x: 260, y: 250)
+        let before = view.normalized(center)
+        view.navigate(from: center, to: pan, scale: 3)
+        precondition(view.normalized(pan) == before)
+        precondition(view.normalized(CGPoint(x: 19, y: 190)) == nil)
+        view.navigate(from: center, to: CGPoint(x: -5000, y: -5000), scale: 1)
+        precondition(view.imageRect.maxX == bounds.maxX && view.imageRect.maxY == bounds.maxY)
+        view.navigate(from: center, to: center, scale: 0.01)
+        precondition(view.imageRect == fitted)
+        view.navigate(from: center, to: center, scale: 2)
+        view.fit(bounds: bounds, imageSize: size)
+        precondition(view.imageRect == fitted)
+        view.fit(bounds: CGRect(x: 0, y: 0, width: 200, height: 400), imageSize: size)
+        precondition(view.imageRect == CGRect(x: 0, y: 150, width: 200, height: 100))
+        view.fit(bounds: .zero, imageSize: .zero)
+        precondition(view.normalized(.zero) == nil)
     }
 
     private static func testDragHandoffs() {

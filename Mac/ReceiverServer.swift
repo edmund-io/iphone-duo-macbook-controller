@@ -7,7 +7,8 @@ final class ReceiverServer {
     var onStatus: (String) -> Void = { _ in }
     private(set) var pairingKey = ""
     private(set) var directEnabled = false
-    var canAssistActiveSession: Bool { activeService == .direct }
+    var usesDirectWiFi: Bool { activeService == .direct }
+    var activeInterface: NWInterface? { active?.activeInterface }
 
     private enum Service { case standard, direct }
     private var listeners: [Service: NWListener] = [:]

@@ -18,6 +18,8 @@ enum InputAction: Codable, Equatable {
     case gesture(NavigationGesture)
     case pencilDown(x: Double, y: Double)
     case pencilMove(x: Double, y: Double)
+    case windowPencilDown(revision: UInt64, x: Double, y: Double)
+    case windowPencilMove(revision: UInt64, x: Double, y: Double)
     case pencilUp, releaseAll
 }
 
@@ -34,7 +36,12 @@ enum WireMessage: Codable, Equatable {
     case input(InputAction)
     case media(MediaKey)
     case listShortcuts, runShortcut(String), shortcuts([MacShortcut])
-    case welcome(aspectRatio: Double, supportsNavigationGestures: Bool? = nil, supportsBluetoothAssist: Bool? = nil)
+    case welcome(aspectRatio: Double, supportsNavigationGestures: Bool? = nil, supportsBluetoothAssist: Bool? = nil,
+                 supportsWindowCanvas: Bool? = nil)
+    case requestCanvas(id: UUID), stopCanvas(id: UUID)
+    case canvasOffer(id: UUID, port: UInt16, key: Data, generation: UUID)
+    case canvasVideoLost(id: UUID, generation: UUID)
+    case canvasStatus(id: UUID, message: String, ended: Bool, clearFrame: Bool = false, minimumRevision: UInt64? = nil)
     case startBluetoothAssist
     case bluetoothOffer(service: UUID, key: Data)
     case bluetoothState(service: UUID, active: Bool)

@@ -36,6 +36,14 @@ private struct ReceiverPanel: View {
                 .font(.callout)
                 .fixedSize(horizontal: false, vertical: true)
             Toggle("Allow direct Wi-Fi", isOn: $model.directEnabled)
+            if let message = model.canvasStatus {
+                Divider()
+                Text(message).font(.callout)
+                HStack {
+                    Button("Change window…") { model.chooseCanvasWindow() }
+                    Button("Stop sharing") { model.stopCanvas() }
+                }
+            }
             Divider()
             if !model.accessibility {
                 Text("Allow Accessibility so the Duo can control your pointer and media keys.")

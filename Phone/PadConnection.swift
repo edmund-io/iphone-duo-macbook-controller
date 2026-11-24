@@ -13,6 +13,12 @@ final class PadConnection: ObservableObject {
     @Published private(set) var directWiFiEnabled = UserDefaults.standard.bool(forKey: "directWiFiEnabled")
     @Published private(set) var bluetoothStatus: String?
     @Published private(set) var supportsNavigationGestures = false
+    @Published private(set) var supportsWindowCanvas = false
+    @Published private(set) var canvasRequested = false
+    @Published private(set) var canvasStatus: String?
+    @Published private(set) var canvasInterruption: UInt64 = 0
+    // Frames update the video surface directly, without rebuilding the SwiftUI control deck.
+    let canvasFrames = CurrentValueSubject<CanvasVideoFrame?, Never>(nil)
     @Published private(set) var aspectRatio = 16.0 / 10.0
     @Published private(set) var shortcuts: [MacShortcut] = []
     @Published var notice: String?
@@ -37,6 +43,7 @@ final class PadConnection: ObservableObject {
         var holdingPointer = false
         var bluetooth: BluetoothMotionPeripheral?
         var bluetoothConfirmed = false
+        var supportsCanvas = false
 
         init(pairing: Pairing, route: ConnectionRoute, rememberedRoute: Bool) {
             self.pairing = pairing
@@ -68,6 +75,10 @@ final class PadConnection: ObservableObject {
     private var handshakeTimeout: DispatchWorkItem?
     private var browseDelays: [Discovery: TimeInterval] = [:]
     private var peerDelay: TimeInterval = 1
+    private var canvasID: UUID?
+    private var video: CanvasVideoReceiver?
+    private var videoID: UUID?
+    private var minimumRevision: UInt64 = 0
 
     private var target: Pairing? { manualPairing ?? (reconnectEnabled ? stored : nil) }
 
@@ -177,6 +188,11 @@ final class PadConnection: ObservableObject {
     func send(_ message: WireMessage) {
         guard let session else { return }
         switch message {
+        case let .input(.windowPencilDown(revision, _, _)), let .input(.windowPencilMove(revision, _, _)):
+            guard canvasRequested, supportsWindowCanvas, revision == canvasFrames.value?.revision else { return }
+        default: break
+        }
+        switch message {
         case .input(.gesture) where !supportsNavigationGestures:
             return
         case .input, .media, .listShortcuts, .runShortcut:
@@ -194,13 +210,93 @@ final class PadConnection: ObservableObject {
             switch message {
             case let .input(.move(dx, dy)) where !session.holdingPointer:
                 session.bluetooth?.send(sequence: sequence, dx: dx, dy: dy)
-            case .input(.dragBegin), .input(.pencilDown): session.holdingPointer = true
+            case .input(.dragBegin), .input(.pencilDown), .input(.windowPencilDown): session.holdingPointer = true
             case .input(.dragEnd), .input(.pencilUp), .input(.releaseAll): session.holdingPointer = false
             default: break
             }
         default:
             break
         }
+    }
+
+    func requestCanvas() {
+        guard let session, supportsWindowCanvas, canvasID == nil else { return }
+        let id = UUID()
+        canvasID = id
+        canvasRequested = true
+        canvasStatus = "Choose the drawing window on your Mac."
+        session.channel.send(.requestCanvas(id: id))
+    }
+
+    func stopCanvas() {
+        if let id = canvasID { session?.channel.send(.stopCanvas(id: id)) }
+        clearCanvas()
+    }
+
+    private func clearCanvas(message: String? = nil) {
+        videoID = nil
+        video?.stop()
+        video = nil
+        minimumRevision = 0
+        canvasID = nil
+        if canvasRequested {
+            // The receiver releases the Pencil when the request ends. After removing the
+            // surface its touch-up may never arrive to re-enable Bluetooth pointer copies.
+            session?.holdingPointer = false
+            canvasInterruption &+= 1
+        }
+        canvasRequested = false
+        canvasFrames.send(nil)
+        canvasStatus = message
+    }
+
+    private func receiveCanvasStatus(_ message: String, ended: Bool, clearFrame: Bool, minimum: UInt64?) {
+        if ended { clearCanvas(message: message.isEmpty ? nil : message); return }
+        if message.isEmpty && !clearFrame {
+            canvasStatus = nil
+            return
+        }
+        if let minimum { minimumRevision = max(minimumRevision, minimum) }
+        if clearFrame, let cached = canvasFrames.value, minimum == nil || cached.revision < minimumRevision {
+            canvasFrames.send(nil)
+        }
+        // A video frame on the other channel may already contain the newer geometry.
+        if let minimum, let current = canvasFrames.value, current.revision >= minimum { return }
+        canvasInterruption &+= 1
+        canvasStatus = message.isEmpty ? nil : message
+    }
+
+    private func receiveCanvas(on next: Session, id: UUID, port: UInt16, key: Data, token: UUID) {
+        videoID = token
+        video?.stop()
+        canvasFrames.send(nil)
+        canvasInterruption &+= 1
+        canvasStatus = "Opening the shared window…"
+        let fail: (String) -> Void = { [weak self, weak next] message in
+            guard let self, let next, self.session === next, self.canvasID == id, self.videoID == token else { return }
+            // The Mac may have closed this socket deliberately while opening the picker for a
+            // replacement. It alone knows whether this offer still owns the capture.
+            self.videoID = nil
+            self.video?.stop()
+            self.video = nil
+            self.canvasFrames.send(nil)
+            self.canvasInterruption &+= 1
+            // A deliberate Mac-side replacement can close the old video before or after its
+            // picker notice arrives on the control stream. Preserve that notice if present.
+            if self.canvasStatus == nil { self.canvasStatus = message }
+            next.channel.send(.canvasVideoLost(id: id, generation: token))
+        }
+        let receiver = CanvasVideoReceiver(controlPath: next.socket.currentPath, interface: next.route.interface,
+                                          port: port, key: key, onFrame: { [weak self] frame in
+            guard let self, self.canvasID == id, self.videoID == token,
+                  frame.revision >= self.minimumRevision else { return }
+            self.minimumRevision = frame.revision
+            if self.canvasFrames.value?.revision != frame.revision { self.canvasStatus = nil }
+            self.canvasFrames.send(frame)
+        }, onFailure: fail)
+        guard let receiver else { fail("Couldn’t reach the Mac’s window preview on the current connection."); return }
+        video = receiver
+        receiver.start()
     }
 
     /// The ordinary browser keeps watching for a cable. Peer-to-peer discovery is only needed
@@ -352,7 +448,7 @@ final class PadConnection: ObservableObject {
         next.channel.onMessage = { [weak self, weak next] message in
             guard let self, let next, self.trial === next || self.session === next else { return }
             switch message {
-            case .welcome(let ratio, let supportsGestures, let supportsBluetooth):
+            case .welcome(let ratio, let supportsGestures, let supportsBluetooth, let supportsCanvas):
                 guard ratio.isFinite, ratio > 0 else {
                     self.ended(next, reason: "The Mac sent an invalid display size.")
                     return
@@ -363,10 +459,16 @@ final class PadConnection: ObservableObject {
                 }
                 self.aspectRatio = ratio
                 self.supportsNavigationGestures = supportsGestures == true
+                next.supportsCanvas = supportsCanvas == true
                 if self.trial === next {
                     next.numbered = next.route.isDirect && supportsBluetooth == true
                     self.accept(next)
                 }
+                self.supportsWindowCanvas = next.supportsCanvas
+            case let .canvasOffer(id, port, key, generation) where self.session === next && self.canvasID == id:
+                self.receiveCanvas(on: next, id: id, port: port, key: key, token: generation)
+            case let .canvasStatus(id, text, ended, clearFrame, minimum) where self.session === next && self.canvasID == id:
+                self.receiveCanvasStatus(text, ended: ended, clearFrame: clearFrame, minimum: minimum)
             case let .bluetoothOffer(service, key) where self.session === next && next.numbered:
                 self.startBluetooth(on: next, service: service, rawKey: key)
             case let .bluetoothState(service, enabled) where self.session === next && next.bluetooth?.serviceID == service:
@@ -409,6 +511,7 @@ final class PadConnection: ObservableObject {
         handshakeTimeout = nil
         trial = nil
         let previous = session
+        if previous != nil { clearCanvas() }
         session = next
         previous?.bluetooth?.stop()
         previous?.channel.close()
@@ -504,6 +607,8 @@ final class PadConnection: ObservableObject {
     }
 
     private func clearSession() {
+        clearCanvas()
+        supportsWindowCanvas = false
         session?.bluetooth?.stop()
         session = nil
         bluetoothStatus = nil
