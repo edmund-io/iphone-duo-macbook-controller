@@ -60,12 +60,81 @@ enum GestureTests {
         precondition(DrawingArea(bounds: .zero, aspectRatio: 1).rect.isEmpty)
 
         testDragHandoffs()
+        testTapContactTiming()
         testSlowMovement()
         testPinchAndScroll()
         testSwipes()
         testOlderReceiver()
         testCanvasViewport()
         print("Trackpad gesture, drawing-area, and window canvas viewport checks passed.")
+    }
+
+    private static func testTapContactTiming() {
+        let left = [1: CGPoint(x: 10, y: 20)]
+        let right = [2: CGPoint(x: 65, y: 20)]
+        let pair = left.merging(right) { _, new in new }
+
+        for navigation in [true, false] {
+            var gesture = GestureEngine(supportsNavigationGestures: navigation)
+
+            // Even with a delayed callback, the lift itself must emit the primary click.
+            _ = gesture.begin(left, at: 1.01, timestamps: [1: 1.00])
+            precondition(gesture.end(left, at: 1.54, timestamps: [1: 1.08]) == [.click(count: 1)])
+            _ = gesture.begin(left, at: 1.55, timestamps: [1: 1.16])
+            precondition(gesture.end(left, at: 1.56, timestamps: [1: 1.22]) == [.click(count: 2)])
+
+            // A staggered lift still belongs to one right-click, whichever finger leaves first.
+            for firstUp in [1, 2] {
+                var chord = GestureEngine(supportsNavigationGestures: navigation)
+                _ = chord.begin(pair, at: 3.04, timestamps: [1: 3.00, 2: 3.02])
+                let other = firstUp == 1 ? 2 : 1
+                precondition(chord.end([firstUp: pair[firstUp]!], at: 3.30, timestamps: [firstUp: 3.09]).isEmpty)
+                precondition(chord.end([other: pair[other]!], at: 3.50, timestamps: [other: 3.13]) == [.rightClick])
+            }
+
+            // UIKit can deliver both locations together even if their actual downs or lifts differ.
+            // This late brush shared the pad with the first finger for just eight milliseconds.
+            _ = gesture.begin(pair, at: 4.28, timestamps: [1: 4.00, 2: 4.27])
+            precondition(gesture.end(pair, at: 4.32, timestamps: [1: 4.278, 2: 4.30]).isEmpty)
+
+            // Nearby landings alone do not make a chord: the second touch must overlap the first.
+            _ = gesture.begin(left, at: 5.00)
+            _ = gesture.begin(right, at: 5.04)
+            precondition(gesture.end(left, at: 5.09, timestamps: [1: 5.041]).isEmpty)
+            precondition(gesture.end(right, at: 5.11).isEmpty)
+
+            // No waiting for a possible future second finger: two disjoint taps are primary.
+            _ = gesture.begin(left, at: 6.00)
+            precondition(gesture.end(left, at: 6.08) == [.click(count: 1)])
+            _ = gesture.begin(right, at: 6.081)
+            precondition(gesture.end(right, at: 6.16) == [.click(count: 1)])
+
+            // Ample overlap does not rescue a second finger that landed much too late.
+            _ = gesture.begin(left, at: 7.00)
+            _ = gesture.begin(right, at: 7.16)
+            precondition(gesture.end(pair, at: 7.24).isEmpty)
+
+            // A last finger still down after a partial cancellation must drain before a new tap.
+            _ = gesture.begin(pair, at: 8.00)
+            precondition(gesture.cancelContacts([1]) == [.releaseAll])
+            let newFinger = [3: CGPoint(x: 40, y: 20)]
+            _ = gesture.begin(newFinger, at: 8.04)
+            precondition(gesture.end(right, at: 8.06).isEmpty)
+            precondition(gesture.end(newFinger, at: 8.09).isEmpty)
+            _ = gesture.begin(left, at: 8.10)
+            precondition(gesture.cancelContacts([2]).isEmpty)
+            precondition(gesture.end(left, at: 8.18) == [.click(count: 1)])
+        }
+
+        // A finger can drift far enough to disqualify a tap across the second landing,
+        // even if each half of its excursion stays within the tap allowance.
+        var gesture = GestureEngine()
+        _ = gesture.begin(left, at: 0)
+        precondition(gesture.move([1: CGPoint(x: 14, y: 20)]).isEmpty)
+        _ = gesture.begin(right, at: 0.02)
+        precondition(gesture.move([1: CGPoint(x: 17, y: 20)]).isEmpty)
+        precondition(gesture.move([1: CGPoint(x: 14, y: 20)]).isEmpty)
+        precondition(gesture.end(pair, at: 0.10).isEmpty)
     }
 
     private static func testCanvasViewport() {

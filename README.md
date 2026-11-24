@@ -31,7 +31,7 @@ For daily use, leave Duo Receiver running and open Duo Pad. It reconnects automa
 | Action | Gesture |
 | --- | --- |
 | Move, click, double-click | Slide, tap, or double-tap with one finger. |
-| Right-click or scroll | Tap with two fingers, or slide them vertically or horizontally. |
+| Right-click or scroll | Tap two fingers down together and lift, or slide them vertically or horizontally to scroll. |
 | Drag or select text | Hold one finger still, then slide. To keep dragging, place another finger before lifting the first. Lift the last finger to drop. |
 | Switch Spaces | Swipe left with three fingers for the Space to the right, or right for the Space to the left. |
 | Mission Control / App Exposé | Swipe up / down with three fingers. |

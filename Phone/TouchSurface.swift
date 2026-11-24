@@ -43,7 +43,7 @@ final class PadView: UIView {
     private var haptics = true
     private var send: (InputAction) -> Void = { _ in }
     private var gestures = GestureEngine()
-    private var holdTimer: Timer?
+    private var pendingHold: DispatchWorkItem?
     private var previousSize: CGSize = .zero
     private let rings = ContactRings()
     private lazy var touchUpdates = UIUpdateLink(view: self)
@@ -107,17 +107,17 @@ final class PadView: UIView {
             touchUpdates.isEnabled = true
         }
         rings.begin(points)
-        let now = ProcessInfo.processInfo.systemUptime
-        emit(gestures.begin(points, at: now))
-        holdTimer?.invalidate()
-        guard gestures.isWaitingForHold else { return }
-        let timer = Timer(fire: Date(timeIntervalSinceNow: GestureEngine.holdDuration), interval: 0, repeats: false) { [weak self] _ in
-            guard let self else { return }
-            let actions = self.gestures.hold(at: max(now + GestureEngine.holdDuration, ProcessInfo.processInfo.systemUptime))
-            self.emit(actions)
+        let timestamps = fingerValues(touches, \.timestamp)
+        emit(gestures.begin(points, at: ProcessInfo.processInfo.systemUptime, timestamps: timestamps))
+        pendingHold?.cancel()
+        guard let deadline = gestures.holdDeadline else { return }
+        let hold = DispatchWorkItem { [weak self] in
+            guard let self, self.gestures.holdDeadline == deadline else { return }
+            self.emit(self.gestures.hold(at: ProcessInfo.processInfo.systemUptime))
         }
-        holdTimer = timer
-        RunLoop.main.add(timer, forMode: .common)
+        pendingHold = hold
+        let remaining = max(0, deadline - ProcessInfo.processInfo.systemUptime)
+        DispatchQueue.main.asyncAfter(deadline: .now() + remaining, execute: hold)
         if haptics { feedback.prepare() }
     }
 
@@ -133,29 +133,42 @@ final class PadView: UIView {
         let points = fingerPoints(touches)
         guard !points.isEmpty else { return }
         rings.end(points, reduceMotion: UIAccessibility.isReduceMotionEnabled)
-        holdTimer?.invalidate()
-        emit(gestures.end(points, at: ProcessInfo.processInfo.systemUptime))
+        let timestamps = fingerValues(touches, \.timestamp)
+        emit(gestures.end(points, at: ProcessInfo.processInfo.systemUptime, timestamps: timestamps))
+        if gestures.holdDeadline == nil { pendingHold?.cancel() }
         if !gestures.hasContacts { touchUpdates.isEnabled = false }
     }
 
     override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
-        cancelInput()
+        let ids = Set(touches.lazy.filter { $0.type == .direct }.map { Int(bitPattern: ObjectIdentifier($0)) })
+        let actions = gestures.cancelContacts(ids)
+        guard !actions.isEmpty else { return }
+        clearTouchTracking()
+        emit(actions)
     }
 
     func cancelInput() {
-        holdTimer?.invalidate()
-        holdTimer = nil
-        touchUpdates.isEnabled = false
-        rings.clear()
+        clearTouchTracking()
         emit(gestures.cancel())
     }
 
+    private func clearTouchTracking() {
+        pendingHold?.cancel()
+        pendingHold = nil
+        touchUpdates.isEnabled = false
+        rings.clear()
+    }
+
     private func fingerPoints(_ touches: Set<UITouch>) -> [Int: CGPoint] {
-        var locations: [Int: CGPoint] = [:]
+        fingerValues(touches) { $0.preciseLocation(in: self) }
+    }
+
+    private func fingerValues<T>(_ touches: Set<UITouch>, _ value: (UITouch) -> T) -> [Int: T] {
+        var values: [Int: T] = [:]
         for touch in touches where touch.type == .direct {
-            locations[Int(bitPattern: ObjectIdentifier(touch))] = touch.preciseLocation(in: self)
+            values[Int(bitPattern: ObjectIdentifier(touch))] = value(touch)
         }
-        return locations
+        return values
     }
 
     private func emit(_ actions: [InputAction]) {

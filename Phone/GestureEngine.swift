@@ -6,12 +6,21 @@ struct GestureEngine {
     static let holdDuration: TimeInterval = 0.46
     private static let motionThreshold: CGFloat = 2
     private static let tapAllowance: CGFloat = 6
+    // Allow a staggered landing, but require overlapping contact beyond a brief brush.
+    private static let maximumLandingSkew: TimeInterval = 0.080
+    private static let minimumOverlap: TimeInterval = 0.020
     private static let swipeDistance: CGFloat = 44
     private static let zoomStep: CGFloat = 1.20
     private static let zoomTrigger: CGFloat = 1.12
     private enum Phase {
         case idle, oneFinger, moving, dragging, twoFingers, rightTapEnding
         case scrolling, pinching, swiping, ignored
+    }
+
+    private struct TapContact {
+        let origin: CGPoint
+        let down: TimeInterval
+        var up: TimeInterval?
     }
 
     let supportsNavigationGestures: Bool
@@ -23,31 +32,40 @@ struct GestureEngine {
     private var zoomReference: CGFloat = 0
     private var pendingPinchSpan: CGFloat?
     private var scrollStarted = false
-    private var rightTapEligible = false
-    private var started: TimeInterval = 0
+    // Keep tap origins across finger arrivals. Scroll and pinch origins deliberately
+    // restart when the number of fingers changes.
+    private var tapContacts: [Int: TapContact] = [:]
     private var lastTap: (time: TimeInterval, point: CGPoint)?
 
     init(supportsNavigationGestures: Bool = true) {
         self.supportsNavigationGestures = supportsNavigationGestures
     }
 
-    var isWaitingForHold: Bool { phase == .oneFinger }
+    var holdDeadline: TimeInterval? {
+        guard phase == .oneFinger, let contact = tapContacts.values.first else { return nil }
+        return contact.down + Self.holdDuration
+    }
     var hasContacts: Bool { !contacts.isEmpty }
 
-    mutating func begin(_ new: [Int: CGPoint], at time: TimeInterval) -> [InputAction] {
+    mutating func begin(_ new: [Int: CGPoint], at time: TimeInterval,
+                        timestamps: [Int: TimeInterval] = [:]) -> [InputAction] {
         // Each begin event is newer than the existing fingers. IDs break ties
         // deterministically when UIKit delivers multiple new contacts together.
         let added = new.keys.filter { contacts[$0] == nil }.sorted()
         guard !added.isEmpty else { return [] }
-        if contacts.isEmpty { started = time }
-        for id in added { contacts[id] = new[id] }
+        let canTap = (phase == .idle || phase == .oneFinger) && contacts.count + added.count <= 2
+        if !canTap { tapContacts.removeAll(keepingCapacity: true) }
+        for id in added {
+            guard let point = new[id] else { continue }
+            contacts[id] = point
+            if canTap { tapContacts[id] = TapContact(origin: point, down: timestamps[id] ?? time) }
+        }
         contactOrder.append(contentsOf: added)
         if contacts.count > 1 { lastTap = nil }
         if phase == .dragging { return [] }
 
         switch phase {
         case .idle, .oneFinger, .moving, .twoFingers, .swiping:
-            rightTapEligible = contacts.count == 2 && phase != .moving
             switch contacts.count {
             case 1: phase = .oneFinger
             case 2: phase = !supportsNavigationGestures && phase == .moving ? .scrolling : .twoFingers
@@ -70,7 +88,12 @@ struct GestureEngine {
     mutating func move(_ updates: [Int: CGPoint], ending: Bool = false) -> [InputAction] {
         let steering = contactOrder.last
         let oldSteeringPoint = steering.flatMap { contacts[$0] }
-        for (id, point) in updates where contacts[id] != nil { contacts[id] = point }
+        for (id, point) in updates where contacts[id] != nil {
+            contacts[id] = point
+            if let tap = tapContacts[id], Self.distance(tap.origin, point) > Self.tapAllowance {
+                tapContacts.removeAll(keepingCapacity: true)
+            }
+        }
         guard !contacts.isEmpty else { return [] }
 
         if phase == .dragging {
@@ -89,11 +112,12 @@ struct GestureEngine {
                             + (previous.y - previousCenter.y) * (current.y - previous.y)
             if travel > Self.tapAllowance || (!ending && travel > Self.motionThreshold && progression > 0) {
                 phase = .moving
+                tapContacts.removeAll(keepingCapacity: true)
                 lastTap = nil
             }
         case .twoFingers:
             classifyTwoFingers(at: current, ending: ending)
-        case .rightTapEnding where exceedsTapAllowance:
+        case .rightTapEnding where tapContacts.isEmpty:
             phase = .ignored
         case .swiping:
             return recognizeSwipe(at: current)
@@ -121,43 +145,66 @@ struct GestureEngine {
     }
 
     mutating func hold(at time: TimeInterval) -> [InputAction] {
-        guard phase == .oneFinger, time >= started + Self.holdDuration else { return [] }
+        guard let holdDeadline, time >= holdDeadline else { return [] }
         phase = .dragging
+        tapContacts.removeAll(keepingCapacity: true)
         lastTap = nil
         return [.dragBegin]
     }
 
-    mutating func end(_ ended: [Int: CGPoint], at time: TimeInterval) -> [InputAction] {
+    mutating func end(_ ended: [Int: CGPoint], at time: TimeInterval,
+                      timestamps: [Int: TimeInterval] = [:]) -> [InputAction] {
         guard ended.keys.contains(where: { contacts[$0] != nil }) else { return [] }
         var actions = move(ended, ending: true)
         actions += finishScroll(.ended)
         let point = center
-        for id in ended.keys { contacts.removeValue(forKey: id) }
+        for id in ended.keys where contacts[id] != nil {
+            tapContacts[id]?.up = timestamps[id] ?? time
+            contacts.removeValue(forKey: id)
+        }
         contactOrder.removeAll { ended[$0] != nil }
         if !contacts.isEmpty {
             // In a drag, the newest surviving contact already has its own
             // up-to-date position. A handoff produces zero pointer movement.
             if phase != .dragging {
-                phase = phase == .twoFingers && rightTapEligible ? .rightTapEnding : .ignored
+                phase = phase == .twoFingers && tapContacts.count == 2 ? .rightTapEnding : .ignored
             }
             return actions
         }
 
         switch phase {
-        case .oneFinger where time - started < Self.holdDuration:
-            let double = lastTap.map { time - $0.time <= 0.34 && Self.distance(point, $0.point) <= 24 } ?? false
-            actions.append(.click(count: double ? 2 : 1))
-            lastTap = double ? nil : (time, point)
+        case .oneFinger:
+            if let tap = tapContacts.values.first, let up = tap.up, (0..<Self.holdDuration).contains(up - tap.down) {
+                let double = lastTap.map { (0...0.34).contains(up - $0.time) && Self.distance(point, $0.point) <= 24 } ?? false
+                actions.append(.click(count: double ? 2 : 1))
+                lastTap = double ? nil : (up, point)
+            } else {
+                lastTap = nil
+            }
         case .twoFingers, .rightTapEnding:
-            if rightTapEligible && time - started <= 0.34 { actions.append(.rightClick) }
+            if isRightTap { actions.append(.rightClick) }
         case .dragging:
             actions.append(.dragEnd)
         default:
             break
         }
         phase = .idle
+        tapContacts.removeAll(keepingCapacity: true)
         origins.removeAll()
         return actions
+    }
+
+    // A system interruption can cancel only some fingers. Absorb the rest of
+    // that gesture until their real lifts so a later finger cannot start a click.
+    mutating func cancelContacts(_ ids: Set<Int>) -> [InputAction] {
+        guard ids.contains(where: { contacts[$0] != nil }) else { return [] }
+        if contacts.keys.allSatisfy(ids.contains) { return cancel() }
+        for id in ids { contacts.removeValue(forKey: id) }
+        contactOrder.removeAll(where: ids.contains)
+        tapContacts.removeAll(keepingCapacity: true)
+        phase = .ignored
+        lastTap = nil
+        return finishScroll(.cancelled) + [.releaseAll]
     }
 
     mutating func cancel() -> [InputAction] {
@@ -173,10 +220,12 @@ struct GestureEngine {
         return [.scroll(dx: 0, dy: 0, phase: phase)]
     }
 
-    private var exceedsTapAllowance: Bool {
-        contacts.contains { id, point in
-            origins[id].map { Self.distance(point, $0) > Self.tapAllowance } ?? false
-        }
+    private var isRightTap: Bool {
+        var iterator = tapContacts.values.makeIterator()
+        guard let a = iterator.next(), let b = iterator.next(), let aUp = a.up, let bUp = b.up else { return false }
+        let overlap = min(aUp, bUp) - max(a.down, b.down)
+        let duration = max(aUp, bUp) - min(a.down, b.down)
+        return abs(a.down - b.down) <= Self.maximumLandingSkew && overlap >= Self.minimumOverlap && duration <= 0.34
     }
 
     private var center: CGPoint {
@@ -195,7 +244,6 @@ struct GestureEngine {
         // A final sample on lift can differ from the last stationary position.
         // Require the full tap allowance when that sample alone would start motion.
         let threshold = ending ? Self.tapAllowance : Self.motionThreshold
-        if exceedsTapAllowance { rightTapEligible = false }
         guard let first = contactOrder.first, let last = contactOrder.last,
               let startA = origins[first], let startB = origins[last],
               let pointA = contacts[first], let pointB = contacts[last] else { return }

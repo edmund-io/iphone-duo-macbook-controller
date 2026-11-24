@@ -345,7 +345,7 @@ private struct PadScreen: View {
                 Section("Trackpad") {
                     LabeledContent("Move pointer", value: "Slide one finger")
                     LabeledContent("Click / double-click", value: "Tap once / twice")
-                    LabeledContent("Right-click", value: "Tap with two fingers")
+                    LabeledContent("Right-click", value: "Tap two fingers down together, then lift")
                     LabeledContent("Scroll", value: "Slide two fingers")
                     LabeledContent("Drag and drop", value: "Hold for the haptic, move, then lift the last finger")
                     LabeledContent("Continue a drag", value: "Add another finger to steer. Keep one finger down as you replace the other.")
