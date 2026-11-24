@@ -64,6 +64,7 @@ enum GestureTests {
         testSlowMovement()
         testPinchAndScroll()
         testSwipes()
+        testTapsAfterSpaceSwipe()
         testOlderReceiver()
         testCanvasViewport()
         print("Trackpad gesture, drawing-area, and window canvas viewport checks passed.")
@@ -322,6 +323,28 @@ enum GestureTests {
         precondition(gesture.end(chord(3), at: 3.2).isEmpty)
         precondition(gesture.begin(chord(5), at: 4).isEmpty)
         precondition(gesture.end(chord(5, dx: 80), at: 4.1).isEmpty)
+    }
+
+    private static func testTapsAfterSpaceSwipe() {
+        for (dx, expected) in [(CGFloat(-60), NavigationGesture.spaceRight), (60, .spaceLeft)] {
+            var gesture = GestureEngine()
+            let swiped = chord(3, dx: dx)
+            _ = gesture.begin(chord(3), at: 0)
+            precondition(gesture.move(swiped) == [.gesture(expected)])
+
+            // One swipe finger lifts and lands again before the others leave.
+            let firstFinger = swiped.filter { $0.key == 1 }
+            precondition(gesture.end(firstFinger, at: 0.10).isEmpty)
+            precondition(gesture.begin(firstFinger, at: 0.12).isEmpty)
+            precondition(gesture.end(swiped.filter { $0.key != 1 }, at: 0.14).isEmpty)
+            precondition(gesture.end(firstFinger, at: 0.16).isEmpty)
+
+            // Once all fingers are up, fresh taps work immediately with reused IDs.
+            _ = gesture.begin(chord(1), at: 0.161)
+            precondition(gesture.end(chord(1), at: 0.22) == [.click(count: 1)])
+            _ = gesture.begin(chord(2), at: 0.23)
+            precondition(gesture.end(chord(2), at: 0.29) == [.rightClick])
+        }
     }
 
     private static func testOlderReceiver() {

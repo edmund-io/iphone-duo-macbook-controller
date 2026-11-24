@@ -160,8 +160,9 @@ enum ReceiverTests {
         var system = [CGEvent]()
         var app = [CGEvent]()
         var bundle = "com.apple.TextEdit"
+        var held: CGEventFlags = []
         let pid: pid_t = 4242
-        let input = MacInput(readCursor: { .zero }, post: { system.append($0) },
+        let input = MacInput(readCursor: { .zero }, post: { system.append($0) }, hardwareFlags: { held },
                              frontApp: { (bundle, pid) }, postToApp: { event, recipient in
                                  precondition(recipient == pid)
                                  app.append(event)
@@ -170,11 +171,43 @@ enum ReceiverTests {
                                 (.missionControl, kVK_UpArrow), (.appExpose, kVK_DownArrow)] {
             system.removeAll()
             input.handle(.gesture(gesture))
-            precondition(system.map(\.type) == [.keyDown, .keyUp])
-            precondition(system.allSatisfy {
-                $0.flags == [.maskControl, .maskSecondaryFn, .maskNumericPad] && $0.getIntegerValueField(.keyboardEventKeycode) == code
-            })
+            input.handle(.click(count: 1))
+            precondition(system.map(\.type) == [.flagsChanged, .keyDown, .keyUp, .flagsChanged, .leftMouseDown, .leftMouseUp])
+            let chord = system.prefix(4)
+            precondition(chord.map { $0.getIntegerValueField(.keyboardEventKeycode) } == [kVK_Control, code, code, kVK_Control].map(Int64.init))
+            let arrowFlags: CGEventFlags = [.maskControl, .maskSecondaryFn, .maskNumericPad]
+            precondition(chord.map(\.flags) == [.maskControl, arrowFlags, arrowFlags, []])
+            let shortcutSources = Set(chord.map { $0.getIntegerValueField(.eventSourceStateID) })
+            precondition(shortcutSources.count == 1 && !shortcutSources.contains(Int64(CGEventSourceStateID.combinedSessionState.rawValue)))
+            precondition(system.suffix(2).allSatisfy { !$0.flags.contains(.maskControl) })
         }
+        // A physically held modifier belongs to the Mac's keyboard. The shortcut
+        // only releases its own keys, and the next click can still be modified.
+        system.removeAll()
+        held = [.maskShift]
+        input.handle(.gesture(.spaceRight))
+        input.handle(.click(count: 1))
+        precondition(!system[1].flags.contains(.maskShift))
+        precondition(system[3].type == .flagsChanged && system[3].flags == [.maskShift])
+        precondition(system.suffix(2).allSatisfy { !$0.flags.contains(.maskControl) })
+        system.removeAll()
+        held = [.maskControl, CGEventFlags(rawValue: UInt64(NX_DEVICERCTLKEYMASK))]
+        input.handle(.gesture(.spaceLeft))
+        input.handle(.click(count: 1))
+        precondition(system.map(\.type) == [.keyDown, .keyUp, .leftMouseDown, .leftMouseUp])
+        precondition(system.allSatisfy { $0.flags.isSuperset(of: held) })
+        // A 0.7.4 receiver can leave this residue even across a process restart.
+        system.removeAll()
+        held = [.maskControl, .maskSecondaryFn, .maskNumericPad]
+        input.handle(.click(count: 1))
+        input.handle(.gesture(.spaceRight))
+        input.handle(.click(count: 2))
+        input.handle(.rightClick)
+        precondition(system.map(\.type) == [.leftMouseDown, .leftMouseUp, .flagsChanged, .keyDown, .keyUp,
+                                            .flagsChanged, .leftMouseDown, .leftMouseUp, .rightMouseDown, .rightMouseUp])
+        precondition([0, 1, 5, 6, 7].allSatisfy { system[$0].flags.isDisjoint(with: held) })
+        precondition(system[6].getIntegerValueField(.mouseEventClickState) == 2)
+        held = []
         system.removeAll()
         let appGestures: [(NavigationGesture, UnicodeScalar)] = [(.back, "["), (.forward, "]"), (.zoomIn, "+"), (.zoomOut, "-")]
         let layout = TISCopyCurrentKeyboardLayoutInputSource().takeRetainedValue()

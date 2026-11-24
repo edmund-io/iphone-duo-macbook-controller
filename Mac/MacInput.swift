@@ -13,6 +13,10 @@ final class MacInput {
 
     private let readCursor: () -> CGPoint
     private let post: (CGEvent) -> Void
+    private let hardwareFlags: () -> CGEventFlags
+    private let shortcutSource = CGEventSource(stateID: .privateState)
+    private static let controlArrowFlags: CGEventFlags = [.maskControl, .maskSecondaryFn, .maskNumericPad]
+    private static let controlKeySides = CGEventFlags(rawValue: UInt64(NX_DEVICELCTLKEYMASK | NX_DEVICERCTLKEYMASK))
     private let frontApp: () -> (bundle: String, pid: pid_t)?
     private let postToApp: (CGEvent, pid_t) -> Void
     private let now: () -> TimeInterval
@@ -28,6 +32,7 @@ final class MacInput {
     init(mainDisplay: CGRect = CGDisplayBounds(CGMainDisplayID()), displays: [CGRect] = [],
          readCursor: @escaping () -> CGPoint = { CGEvent(source: nil)?.location ?? .zero },
          post: @escaping (CGEvent) -> Void = { $0.post(tap: .cghidEventTap) },
+         hardwareFlags: @escaping () -> CGEventFlags = { CGEventSource.flagsState(.hidSystemState) },
          now: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
          frontApp: @escaping () -> (bundle: String, pid: pid_t)? = {
              guard let app = NSWorkspace.shared.frontmostApplication, let id = app.bundleIdentifier else { return nil }
@@ -38,6 +43,7 @@ final class MacInput {
         self.displays = displays.isEmpty ? [mainDisplay] : displays
         self.readCursor = readCursor
         self.post = post
+        self.hardwareFlags = hardwareFlags
         self.now = now
         self.frontApp = frontApp
         self.postToApp = postToApp
@@ -87,6 +93,13 @@ final class MacInput {
                        count: Int64 = 1, from start: CGPoint? = nil) {
         finishScroll(.cancelled)
         guard let event = CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: point, mouseButton: button) else { return }
+        // A primary button transition inherits the real keyboard, including an
+        // intentional Control-click, even while WindowServer processes a shortcut.
+        if type == .leftMouseDown || type == .leftMouseUp {
+            let shortcutBits = Self.controlArrowFlags.union(Self.controlKeySides)
+            event.flags.subtract(shortcutBits)
+            event.flags.formUnion(currentKeyboardFlags().intersection(shortcutBits))
+        }
         event.setIntegerValueField(.mouseEventNumber, value: eventNumber)
         event.setIntegerValueField(.mouseEventClickState, value: count)
         // Relative-motion consumers use integral deltas. Difference the accumulated
@@ -254,7 +267,7 @@ final class MacInput {
         }
         // macOS labels physical arrows as function/numeric-pad keys. Dock's
         // Control-arrow shortcuts use those flags even though no Fn press is needed.
-        sendKey(CGKeyCode(arrow), flags: [.maskControl, .maskSecondaryFn, .maskNumericPad])
+        sendKey(CGKeyCode(arrow), flags: Self.controlArrowFlags)
     }
 
     // Key equivalents use the Command layer of the active layout, which may differ
@@ -296,27 +309,35 @@ final class MacInput {
         }
     }
 
-    private func sendKey(_ code: CGKeyCode, flags: CGEventFlags, appPID: pid_t? = nil) {
-        guard let down = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: true),
-              let up = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: false) else { return }
-        down.flags = flags
-        up.flags = flags
-        guard let appPID else {
-            // Global shortcuts carry their modifier on this pair only.
-            post(down)
-            post(up)
-            return
+    private func currentKeyboardFlags() -> CGEventFlags {
+        var held = hardwareFlags()
+        // Older receivers posted Control + Fn + numeric pad on the final arrow
+        // event. That exact combination can linger even in the HID state table.
+        // A physical left/right Control has its own side bit.
+        if held.isSuperset(of: Self.controlArrowFlags) && held.isDisjoint(with: Self.controlKeySides) {
+            held.subtract(Self.controlArrowFlags)
         }
-        // Chrome tracks modifier transitions for PID-targeted events. Build the entire
-        // chord before sending it, then release each modifier in reverse order.
-        let modifiers: [(CGEventFlags, Int)] = [(.maskCommand, kVK_Command),
+        return held
+    }
+
+    private func sendKey(_ code: CGKeyCode, flags: CGEventFlags, appPID: pid_t? = nil) {
+        let source = appPID == nil ? shortcutSource : nil
+        guard appPID != nil || source != nil,
+              let down = CGEvent(keyboardEventSource: source, virtualKey: code, keyDown: true),
+              let up = CGEvent(keyboardEventSource: source, virtualKey: code, keyDown: false) else { return }
+        // A global Control-arrow must end with a real modifier transition. Leaving
+        // Control on the last event can turn the next primary click into a context click.
+        let held = appPID == nil ? currentKeyboardFlags() : []
+        down.flags = flags.union(held.intersection(Self.controlKeySides))
+        up.flags = appPID == nil && held.contains(.maskControl) ? held : down.flags
+        let modifiers: [(CGEventFlags, Int)] = [(.maskControl, kVK_Control), (.maskCommand, kVK_Command),
                                                 (.maskShift, kVK_Shift), (.maskAlternate, kVK_Option)]
         var presses: [CGEvent] = []
         var releases: [CGEvent] = []
-        var active = CGEventFlags()
-        for (flag, key) in modifiers where flags.contains(flag) {
-            guard let press = CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(key), keyDown: true),
-                  let release = CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(key), keyDown: false) else { return }
+        var active = held
+        for (flag, key) in modifiers where flags.contains(flag) && !held.contains(flag) {
+            guard let press = CGEvent(keyboardEventSource: source, virtualKey: CGKeyCode(key), keyDown: true),
+                  let release = CGEvent(keyboardEventSource: source, virtualKey: CGKeyCode(key), keyDown: false) else { return }
             release.type = .flagsChanged
             release.flags = active
             active.insert(flag)
@@ -326,7 +347,8 @@ final class MacInput {
             releases.append(release)
         }
         for event in presses + [down, up] + releases.reversed() {
-            postToApp(event, appPID)
+            if let appPID { postToApp(event, appPID) }
+            else { post(event) }
         }
     }
 
