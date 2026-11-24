@@ -15,6 +15,8 @@ final class ThumbWheelSession: ObservableObject {
 }
 
 struct ThumbWheel: UIViewRepresentable {
+    static let size = CGSize(width: 50, height: 104)
+
     let session: ThumbWheelSession
     let send: (InputAction) -> Void
 
@@ -53,19 +55,18 @@ final class ThumbWheelView: UIView {
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
-    override var intrinsicContentSize: CGSize { CGSize(width: 44, height: 90) }
+    override var intrinsicContentSize: CGSize { ThumbWheel.size }
 
     override func draw(_ rect: CGRect) {
-        let height = min(82, max(0, bounds.height - 8))
-        let rail = CGRect(x: bounds.midX - 13, y: bounds.midY - height / 2, width: 26, height: height)
+        let rail = bounds.insetBy(dx: 9, dy: 4)
         (finger == nil ? UIColor.tertiarySystemFill : .secondarySystemFill).setFill()
-        UIBezierPath(roundedRect: rail, cornerRadius: 13).fill()
+        UIBezierPath(roundedRect: rail, cornerRadius: rail.width / 2).fill()
         UIColor.secondaryLabel.withAlphaComponent(finger == nil ? 0.45 : 0.7).setStroke()
         let ridges = UIBezierPath()
-        let count = min(3, max(0, Int((height - 18) / 14)))
+        let count = min(3, max(0, Int((rail.height - 18) / 16)))
         for i in -count...count {
-            let y = rail.midY + CGFloat(i * 7)
-            let width: CGFloat = abs(i) == count && count > 1 ? 8 : 12
+            let y = rail.midY + CGFloat(i * 8)
+            let width: CGFloat = abs(i) == count && count > 1 ? 10 : 14
             ridges.move(to: CGPoint(x: rail.midX - width / 2, y: y))
             ridges.addLine(to: CGPoint(x: rail.midX + width / 2, y: y))
         }
