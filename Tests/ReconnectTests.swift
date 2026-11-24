@@ -113,7 +113,82 @@ enum ReconnectTests {
         wait("forgotten Mac remains discoverable for explicit setup") { forgotten.peers.contains(name) }
         precondition(!forgotten.checkingSavedPairing && forgotten.pairedPeer == nil && !forgotten.connected)
         forgotten.stop()
-        print("Reconnect passed: pair once, foreground, connection loss, Keychain unlock and retry, direct assist requests, and forget.")
+        checkPencilEntry(listener: listener, name: name)
+        print("Reconnect passed: pairing, foreground, connection loss, Keychain retry, Bluetooth assist, and one-time Pencil picker requests.")
+    }
+
+    static func checkPencilEntry(listener: NWListener, name: String) {
+        let phone = PadConnection()
+        var peers: [PeerChannel] = []
+        var readyCount = 0
+        var requests: [UUID] = []
+        var barriers = 0
+        // Hold each welcome until the test chooses the receiver version and entry timing.
+        listener.newConnectionHandler = { connection in
+            let peer = PeerChannel(connection)
+            peers.append(peer)
+            peer.onReady = { readyCount += 1 }
+            peer.onMessage = { message in
+                if case let .requestCanvas(id) = message { requests.append(id) }
+                if case .media(.mute) = message { barriers += 1 }
+            }
+            peer.start()
+        }
+        defer { phone.stop(); peers.forEach { $0.close() } }
+        let current = WireMessage.welcome(aspectRatio: 1.6, supportsWindowCanvas: true)
+        let older = WireMessage.welcome(aspectRatio: 1.6)
+        func peer(at index: Int) -> PeerChannel {
+            wait("picker test handshake \(index)") { readyCount > index }
+            return peers[index]
+        }
+        // The echo-free marker goes through the same ordered channel as any picker requests.
+        func verifyCount(_ count: Int) {
+            let target = barriers + 1
+            phone.send(.media(.mute))
+            wait("picker message barrier") { barriers == target }
+            precondition(requests.count == count)
+        }
+
+        phone.start()
+        phone.requestCanvas()
+        wait("target discovered before first pairing") { phone.peers.contains(name) }
+        phone.pair(peer: name, key: DuoNetwork.keyText)
+        let first = peer(at: 0)
+        first.send(current)
+        wait("deferred entry opens one picker after first pairing") { requests.count == 1 }
+        first.send(.canvasStatus(id: requests[0], message: "Canceled", ended: true))
+        wait("picker canceled") { phone.canvasStatus == "Canceled" && !phone.canvasRequested }
+        first.send(current)
+        first.send(.notice("welcome processed"))
+        wait("second welcome processed") { phone.notice == "welcome processed" }
+        phone.start()
+        verifyCount(1)
+        phone.requestCanvas()
+        wait("explicit retry opens a fresh picker") { requests.count == 2 }
+        precondition(requests[0] != requests[1])
+        first.close()
+        peer(at: 1).send(current)
+        wait("reconnected without sharing") { phone.connected && !phone.canvasRequested }
+        verifyCount(2)
+
+        phone.stop()
+        phone.start()
+        phone.requestCanvas()
+        phone.stopCanvas()
+        peer(at: 2).send(current)
+        wait("connection completes after leaving Pencil") { phone.connected }
+        verifyCount(2)
+        phone.stop()
+        phone.start()
+        phone.requestCanvas()
+        let legacy = peer(at: 3)
+        legacy.send(older)
+        wait("older receiver connected") { phone.connected }
+        precondition(!phone.supportsWindowCanvas && !phone.canvasRequested)
+        verifyCount(2)
+        legacy.send(current)
+        wait("capability refreshed") { phone.supportsWindowCanvas }
+        verifyCount(2)
     }
 
     static func checkCanvas(_ phone: PadConnection, channel: PeerChannel) {

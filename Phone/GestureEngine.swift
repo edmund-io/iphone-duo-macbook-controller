@@ -276,7 +276,7 @@ struct GestureEngine {
     }
 }
 
-/// Ink on the phone and absolute coordinates sent to the Mac use the same rectangle.
+/// Fits the shared window into the available drawing surface without stretching it.
 struct DrawingArea {
     let rect: CGRect
 
@@ -288,11 +288,5 @@ struct DrawingArea {
         let width = min(bounds.width, bounds.height * aspectRatio)
         let height = width / aspectRatio
         rect = CGRect(x: bounds.midX - width / 2, y: bounds.midY - height / 2, width: width, height: height)
-    }
-
-    func normalized(_ point: CGPoint) -> (x: Double, y: Double)? {
-        guard rect.width > 0, rect.height > 0 else { return nil }
-        return (min(1, max(0, (point.x - rect.minX) / rect.width)),
-                min(1, max(0, (point.y - rect.minY) / rect.height)))
     }
 }

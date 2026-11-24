@@ -6,7 +6,7 @@ Turn your iPhone Duo into a trackpad, a control deck for media and Mac Shortcuts
 
 Duo Pad works locally without an account or internet connection. A pairing key in Keychain authenticates the encrypted connection. Optional Bluetooth assistance sends encrypted copies of pointer movement. The apps have no analytics or cloud relay. Shortcuts you run can contact their own online services.
 
-In Pencil mode, sharing a window is optional. You choose the window in Apple's picker on the Mac. Duo Receiver streams that window to your paired Duo over a separate encrypted connection. Frames stay in memory. The apps save no recording and capture no audio. Leaving Pencil mode, locking the Duo, or disconnecting ends sharing. Trackpad and blank Pencil mode use no screen capture.
+Switching to Pencil opens Apple's window picker on the Mac. Capture starts only when you choose a window. Duo Receiver streams that window to your paired Duo over a separate encrypted connection. Frames stay in memory. The apps save no recording and capture no audio. Leaving Pencil mode, locking the Duo, or disconnecting ends sharing. Trackpad uses no screen capture.
 
 ## Install and run
 
@@ -43,11 +43,11 @@ For daily use, leave Duo Receiver running and open Duo Pad. It reconnects automa
 **Draw directly on a Mac window.**
 
 1. Open an image in Preview on the Mac, show the Markup toolbar, and select **Sketch**. Keep the document in front.
-2. On the Duo, switch to **Pencil**, tap **Share Mac window**, then select the document in the picker on the Mac. The whole window, including its toolbars, appears on the Duo.
+2. On the Duo, switch to **Pencil**. The window picker opens on the Mac as soon as the Duo connects. Choose the document there. The whole window, including its toolbars, appears on the Duo.
 3. Touch the visible document with the Pencil and lift to end the stroke. The guide under the tip responds immediately. Preview supplies the final brush appearance and handles undo (⌘Z on the Mac).
-4. Between strokes, pinch or slide two fingers to zoom or pan your view on the Duo. Choose **Fit window** to see the whole window again. Use the receiver's menu-bar controls to change the window or stop sharing.
+4. Between strokes, pinch or slide two fingers to zoom or pan your view on the Duo. Open the Duo’s options menu for **Fit window** or **Stop sharing**. To choose a different window, select **Change window…** in the Mac receiver’s menu.
 
-For a blank drawing tablet, choose **Use blank surface** in Pencil mode. Its frame maps to the Mac’s main display.
+After you cancel the picker, stop sharing, lock the Duo, or disconnect, tap **Share Mac window** on the Duo when you're ready to draw again.
 
 ## Troubleshooting
 
@@ -55,5 +55,6 @@ For a blank drawing tablet, choose **Use blank surface** in Pencil mode. Its fra
 - **Mac missing or stuck reconnecting.** Wake the Mac, open Duo Receiver, and check Local Network access on both devices. On guest Wi-Fi, try direct Wi-Fi or a USB-C data cable.
 - **Pairing key rejected.** If the Mac was renamed or its key reset, tap **Forget this Mac** on the Duo and pair with the receiver’s current key.
 - **Connected but the pointer stays still.** Enable the running copy of Duo Receiver in **System Settings → Privacy & Security → Accessibility**. Use **Show app in Finder** in the receiver menu to locate it.
-- **Shared window missing or drawing paused.** Update both apps to see **Share Mac window**. Bring the selected document in front, dismiss any dialog covering the tip, then lift and touch the Pencil again. If sharing ended, choose the window again. The blank surface works without window sharing.
+- **Pencil asks for a receiver update.** Run the current **DuoReceiver** target on your Mac. You can use Trackpad with your existing receiver in the meantime.
+- **Drawing paused.** Bring the selected document in front on the Mac, dismiss any dialog covering the tip, then lift the Pencil and touch the document again.
 - **Shortcut missing.** Check it in Shortcuts on the Mac, then tap **Refresh shortcuts** in the Duo’s deck editor.

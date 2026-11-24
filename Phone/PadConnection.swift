@@ -14,12 +14,12 @@ final class PadConnection: ObservableObject {
     @Published private(set) var bluetoothStatus: String?
     @Published private(set) var supportsNavigationGestures = false
     @Published private(set) var supportsWindowCanvas = false
+    @Published private(set) var waitingToRequestCanvas = false
     @Published private(set) var canvasRequested = false
     @Published private(set) var canvasStatus: String?
     @Published private(set) var canvasInterruption: UInt64 = 0
     // Frames update the video surface directly, without rebuilding the SwiftUI control deck.
     let canvasFrames = CurrentValueSubject<CanvasVideoFrame?, Never>(nil)
-    @Published private(set) var aspectRatio = 16.0 / 10.0
     @Published private(set) var shortcuts: [MacShortcut] = []
     @Published var notice: String?
 
@@ -161,7 +161,10 @@ final class PadConnection: ObservableObject {
             notice = "Copy the full pairing key from Duo Receiver on your Mac."
             return
         }
+        // First-time pairing can begin while the user is already waiting in Pencil mode.
+        let requestOnFirstConnection = session == nil && waitingToRequestCanvas
         resetConnections()
+        waitingToRequestCanvas = requestOnFirstConnection
         notice = nil
         reconnectEnabled = false
         manualPairing = Pairing(peer: peer, key: keyData)
@@ -210,7 +213,7 @@ final class PadConnection: ObservableObject {
             switch message {
             case let .input(.move(dx, dy)) where !session.holdingPointer:
                 session.bluetooth?.send(sequence: sequence, dx: dx, dy: dy)
-            case .input(.dragBegin), .input(.pencilDown), .input(.windowPencilDown): session.holdingPointer = true
+            case .input(.dragBegin), .input(.windowPencilDown): session.holdingPointer = true
             case .input(.dragEnd), .input(.pencilUp), .input(.releaseAll): session.holdingPointer = false
             default: break
             }
@@ -220,7 +223,13 @@ final class PadConnection: ObservableObject {
     }
 
     func requestCanvas() {
-        guard let session, supportsWindowCanvas, canvasID == nil else { return }
+        guard active else { return }
+        guard let session else {
+            waitingToRequestCanvas = true
+            return
+        }
+        waitingToRequestCanvas = false
+        guard session.supportsCanvas, canvasID == nil else { return }
         let id = UUID()
         canvasID = id
         canvasRequested = true
@@ -234,6 +243,7 @@ final class PadConnection: ObservableObject {
     }
 
     private func clearCanvas(message: String? = nil) {
+        waitingToRequestCanvas = false
         videoID = nil
         video?.stop()
         video = nil
@@ -457,7 +467,6 @@ final class PadConnection: ObservableObject {
                     self.ended(next, reason: "Direct Wi-Fi is unavailable.")
                     return
                 }
-                self.aspectRatio = ratio
                 self.supportsNavigationGestures = supportsGestures == true
                 next.supportsCanvas = supportsCanvas == true
                 if self.trial === next {
@@ -465,6 +474,7 @@ final class PadConnection: ObservableObject {
                     self.accept(next)
                 }
                 self.supportsWindowCanvas = next.supportsCanvas
+                if self.waitingToRequestCanvas { self.requestCanvas() }
             case let .canvasOffer(id, port, key, generation) where self.session === next && self.canvasID == id:
                 self.receiveCanvas(on: next, id: id, port: port, key: key, token: generation)
             case let .canvasStatus(id, text, ended, clearFrame, minimum) where self.session === next && self.canvasID == id:

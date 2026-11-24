@@ -57,11 +57,7 @@ enum GestureTests {
 
         let area = DrawingArea(bounds: CGRect(x: 10, y: 20, width: 200, height: 200), aspectRatio: 2)
         precondition(area.rect == CGRect(x: 10, y: 70, width: 200, height: 100))
-        guard let corner = area.normalized(CGPoint(x: -90, y: 200)),
-              let middle = area.normalized(CGPoint(x: 110, y: 120)) else { fatalError("Missing coordinates") }
-        precondition(corner == (0, 1))
-        precondition(middle == (0.5, 0.5))
-        precondition(DrawingArea(bounds: .zero, aspectRatio: 1).normalized(.zero) == nil)
+        precondition(DrawingArea(bounds: .zero, aspectRatio: 1).rect.isEmpty)
 
         testDragHandoffs()
         testSlowMovement()

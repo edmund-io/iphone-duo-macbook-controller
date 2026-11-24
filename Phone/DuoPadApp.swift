@@ -7,6 +7,11 @@ struct DuoPadApp: App {
     }
 }
 
+private enum PadMode: String {
+    case trackpad = "Trackpad"
+    case pencil = "Pencil"
+}
+
 private enum PadSheet: String, Identifiable {
     case connection, controls, editDeck, guide
     var id: Self { self }
@@ -30,7 +35,6 @@ private struct PadScreen: View {
     @State private var mode = PadMode.trackpad
     @State private var sheet: PadSheet?
     @State private var cancelGeneration = 0
-    @State private var blankPencil = false
     @State private var fitRequest = 0
     @AppStorage("hapticsEnabled") private var haptics = true
     @AppStorage("deckButtons") private var deckData = Data()
@@ -45,6 +49,16 @@ private struct PadScreen: View {
         let mac = connection.pairedPeer ?? "Mac"
         if let route = connection.activeRoute { return "Connected to \(mac) via \(route)" }
         return "Connected to \(mac)"
+    }
+
+    private func selectMode(_ next: PadMode) {
+        guard mode != next else { return }
+        mode = next
+        if next == .pencil {
+            if scene == .active, Self.pencilOSAvailable { connection.requestCanvas() }
+        } else {
+            connection.stopCanvas()
+        }
     }
 
     var body: some View {
@@ -75,12 +89,6 @@ private struct PadScreen: View {
                 if sheet == .connection && connection.pairedPeer != nil { sheet = nil }
             }
         }
-        .onChange(of: mode) { _, next in
-            if next != .pencil {
-                connection.stopCanvas()
-                blankPencil = false
-            }
-        }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.protectedDataDidBecomeAvailableNotification)) { _ in
             if scene == .active { connection.start() }
         }
@@ -107,7 +115,7 @@ private struct PadScreen: View {
                 VStack(spacing: 10) {
                     if !usesSidebar {
                         HStack(spacing: 12) {
-                            Picker("Input mode", selection: $mode) {
+                            Picker("Input mode", selection: Binding(get: { mode }, set: selectMode)) {
                                 Text("Trackpad").tag(PadMode.trackpad)
                                 Text("Pencil").tag(PadMode.pencil)
                             }
@@ -134,7 +142,7 @@ private struct PadScreen: View {
                         ToolbarItem(placement: .topBarTrailing) {
                             Button(mode == .trackpad ? "Switch to Pencil" : "Switch to Trackpad",
                                    systemImage: mode == .trackpad ? "hand.point.up.left" : "applepencil") {
-                                mode = mode == .trackpad ? .pencil : .trackpad
+                                selectMode(mode == .trackpad ? .pencil : .trackpad)
                             }
                             .accessibilityLabel("Input mode, \(mode.rawValue)")
                             .accessibilityHint(mode == .trackpad ? "Switch to Pencil" : "Switch to Trackpad")
@@ -177,20 +185,9 @@ private struct PadScreen: View {
     }
 
     @ViewBuilder private var canvasActions: some View {
-        if mode == .pencil, connection.supportsWindowCanvas, Self.pencilOSAvailable {
-            if connection.canvasRequested {
-                Button("Fit window", systemImage: "arrow.up.left.and.down.right.magnifyingglass") { fitRequest += 1 }
-                Button("Stop sharing", systemImage: "stop.circle") { connection.stopCanvas() }
-                Button("Use blank surface", systemImage: "rectangle") {
-                    connection.stopCanvas()
-                    blankPencil = true
-                }
-            } else if blankPencil {
-                Button("Share Mac window", systemImage: "macwindow") {
-                    blankPencil = false
-                    connection.requestCanvas()
-                }
-            }
+        if mode == .pencil, connection.canvasRequested {
+            Button("Fit window", systemImage: "arrow.up.left.and.down.right.magnifyingglass") { fitRequest += 1 }
+            Button("Stop sharing", systemImage: "stop.circle") { connection.stopCanvas() }
         }
     }
 
@@ -206,7 +203,7 @@ private struct PadScreen: View {
                     canvasActions
                     Button(mode == .trackpad ? "Switch to Pencil" : "Switch to Trackpad",
                            systemImage: mode == .trackpad ? "applepencil" : "hand.point.up.left") {
-                        mode = mode == .trackpad ? .pencil : .trackpad
+                        selectMode(mode == .trackpad ? .pencil : .trackpad)
                     }
                     Button("Edit controls", systemImage: "slider.horizontal.3") { sheet = .editDeck }
                     Button(connection.activeRoute.map { "Connected via \($0)" } ?? "Mac connection",
@@ -237,6 +234,9 @@ private struct PadScreen: View {
                         ProgressView().accessibilityHidden(true)
                         Text("Reconnecting to \(mac)…").font(.headline)
                         Text("Keep Duo Receiver open on your Mac.").foregroundStyle(.secondary)
+                        if mode == .pencil, Self.pencilOSAvailable, !connection.waitingToRequestCanvas {
+                            shareWindowButton
+                        }
                     } else {
                         Image(systemName: "laptopcomputer").font(.largeTitle)
                         Text("Connect to your Mac").font(.headline)
@@ -250,14 +250,21 @@ private struct PadScreen: View {
             } else if mode == .pencil && !Self.pencilOSAvailable {
                 ContentUnavailableView("Pencil needs iOS 27.2", systemImage: "applepencil", description: Text("Update the Duo to use a USB-C Apple Pencil."))
             } else if let sessionID = connection.inputSessionID {
-                if mode == .pencil && connection.supportsWindowCanvas && !blankPencil {
+                if mode == .trackpad {
+                    trackpad(sessionID: sessionID)
+                } else if connection.supportsWindowCanvas {
                     windowCanvas(sessionID: sessionID)
                 } else {
-                    padSurface(sessionID: sessionID)
+                    ContentUnavailableView("Update Duo Receiver on your Mac to use Pencil", systemImage: "macwindow")
                 }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private var shareWindowButton: some View {
+        Button("Share Mac window", systemImage: "macwindow") { connection.requestCanvas() }
+            .buttonStyle(.borderedProminent)
     }
 
     @ViewBuilder private func windowCanvas(sessionID: UUID) -> some View {
@@ -291,16 +298,14 @@ private struct PadScreen: View {
             VStack(spacing: 10) {
                 Text(connection.canvasStatus ?? "Choose a Mac window to draw on.")
                     .multilineTextAlignment(.center)
-                Button("Share Mac window", systemImage: "macwindow") { connection.requestCanvas() }
-                    .buttonStyle(.borderedProminent)
-                Button("Use blank surface") { blankPencil = true }
+                shareWindowButton
             }
             .padding()
         }
     }
 
-    @ViewBuilder private func padSurface(sessionID: UUID) -> some View {
-        TouchSurface(mode: mode, enabled: scene == .active && sheet == nil, aspectRatio: connection.aspectRatio,
+    private func trackpad(sessionID: UUID) -> some View {
+        TouchSurface(enabled: scene == .active && sheet == nil,
                      haptics: haptics, supportsNavigationGestures: connection.supportsNavigationGestures) {
             guard connection.inputSessionID == sessionID else { return }
             connection.send(.input($0))
@@ -308,17 +313,6 @@ private struct PadScreen: View {
         .id(sessionID)
         .id(cancelGeneration)
         .clipShape(RoundedRectangle(cornerRadius: fullscreen ? 0 : 16))
-        if mode == .pencil && !fullscreen {
-            VStack {
-                Spacer()
-                Text("Draw inside the frame with Apple Pencil")
-                    .font(.caption)
-                    .padding(6)
-                    .background(.thinMaterial, in: Capsule())
-            }
-            .padding(.bottom, 6)
-            .allowsHitTesting(false)
-        }
     }
 
     private static var pencilOSAvailable: Bool {
@@ -345,9 +339,9 @@ private struct PadScreen: View {
                     LabeledContent("Browser Back / Forward", value: "Swipe four fingers right / left in Safari or Chrome")
                 }
                 Section("Pencil") {
-                    Text("Tap Share Mac window and choose the document on your Mac. Select a brush in the drawing app, then touch the document on the Duo with Apple Pencil.")
+                    Text("Switch to Pencil, then choose your document window in the picker on your Mac. Select a brush in the Mac app and draw directly on the document on your Duo.")
                     LabeledContent("Zoom or pan the window", value: "Pinch or slide two fingers between strokes. Choose Fit window in the options menu to reset.")
-                    LabeledContent("Blank surface", value: "Each point in the outlined frame maps to the same point on the Mac’s main display.")
+                    LabeledContent("Start sharing again", value: "Tap Share Mac window after you cancel the picker, stop sharing, lock the Duo, or disconnect.")
                 }
             }
             .navigationTitle("Gesture guide")
