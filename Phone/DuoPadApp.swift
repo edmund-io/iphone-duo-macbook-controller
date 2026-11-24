@@ -33,7 +33,7 @@ private struct PadScreen: View {
     @StateObject private var connection = PadConnection()
     @StateObject private var wheel = ThumbWheelSession()
     @State private var hinge: DeviceHinge.Status?
-    @State private var lastToolbarEdge: HorizontalEdge = .trailing
+    @Environment(\.layoutDirection) private var layoutDirection
     @Environment(\.scenePhase) private var scene
     @State private var mode = PadMode.trackpad
     @State private var sheet: PadSheet?
@@ -68,13 +68,10 @@ private struct PadScreen: View {
     var body: some View {
         Group {
             if fullscreen {
-                PadLayout { wide, edge in
+                PadLayout { wide, _ in
                     let folded = isFolded(wide: wide)
                     surface(unfolded: !folded)
                         .ignoresSafeArea(.container, edges: [.top, .horizontal])
-                        .overlay(alignment: wheelAlignment(edge ?? lastToolbarEdge)) {
-                            if folded { thumbWheel.padding(4) }
-                        }
                         .safeAreaInset(edge: .bottom, spacing: 0) {
                             dock(folded: folded).padding(.horizontal, 8).padding(.vertical, 3)
                         }
@@ -155,9 +152,6 @@ private struct PadScreen: View {
                     }
                     VStack(spacing: 0) {
                         surface(unfolded: !folded)
-                            .overlay(alignment: wheelAlignment(edge ?? lastToolbarEdge)) {
-                                if folded && !usesSidebar { thumbWheel.padding(4) }
-                            }
                         if wide && !folded {
                             dock(folded: folded).padding(.horizontal, 8).padding(.vertical, 3)
                         }
@@ -169,9 +163,6 @@ private struct PadScreen: View {
                 .padding(.bottom, 6)
                 .navigationTitle(usesSidebar ? "" : connection.activeRoute.map { "Duo Pad · \($0)" } ?? "Duo Pad")
                 .navigationBarTitleDisplayMode(.inline)
-                .onChange(of: edge, initial: true) { _, side in
-                    if let side { lastToolbarEdge = side }
-                }
                 .toolbar {
                     ToolbarItem(placement: .topBarLeading) {
                         Button("Mac connection", systemImage: connectionSymbol) { sheet = .connection }
@@ -191,11 +182,6 @@ private struct PadScreen: View {
                         .visibilityPriority(.high)
                         ToolbarItem(placement: .topBarTrailing) { controlsButton }
                             .visibilityPriority(.high)
-                        if folded && mode == .trackpad && connection.connected {
-                            ToolbarItem(placement: .bottomBar) { thumbWheel }
-                                .axisBehavior(.verticalPreferred)
-                                .visibilityPriority(.high)
-                        }
                         ToolbarOverflowMenu { options }
                     } else {
                         ToolbarItem(placement: .topBarTrailing) {
@@ -220,24 +206,6 @@ private struct PadScreen: View {
 
     private func isFolded(wide: Bool) -> Bool {
         hinge.map { $0 == .closed } ?? !wide
-    }
-
-    private func wheelAlignment(_ side: HorizontalEdge) -> Alignment {
-        side == .leading ? .bottomLeading : .bottomTrailing
-    }
-
-    @ViewBuilder private var thumbWheel: some View {
-        if mode == .trackpad, sheet == nil, scene == .active, connection.notice == nil,
-           let sessionID = connection.inputSessionID {
-            ThumbWheel(session: wheel) { action in
-                guard connection.inputSessionID == sessionID else { return }
-                connection.send(.input(action))
-            }
-            .frame(width: 44)
-            .frame(minHeight: 44, idealHeight: 90, maxHeight: 90)
-            .id(sessionID)
-            .id(cancelGeneration)
-        }
     }
 
     private var controlsButton: some View {
@@ -408,11 +376,20 @@ private struct PadScreen: View {
     }
 
     private func trackpad(sessionID: UUID, unfolded: Bool) -> some View {
-        TouchSurface(enabled: scene == .active && sheet == nil,
-                     haptics: haptics, supportsNavigationGestures: connection.supportsNavigationGestures,
-                     unfolded: unfolded, onContactsChanged: wheel.padContactsChanged) {
+        let send: (InputAction) -> Void = {
             guard connection.inputSessionID == sessionID else { return }
             connection.send(.input($0))
+        }
+        return TouchSurface(enabled: scene == .active && sheet == nil,
+                            haptics: haptics, supportsNavigationGestures: connection.supportsNavigationGestures,
+                            unfolded: unfolded, onContactsChanged: wheel.padContactsChanged, send: send)
+        .overlay(alignment: layoutDirection == .rightToLeft ? .leading : .trailing) {
+            if !unfolded, scene == .active, sheet == nil, connection.notice == nil {
+                ThumbWheel(session: wheel, send: send)
+                    .frame(width: 44)
+                    .frame(minHeight: 44, idealHeight: 90, maxHeight: 90)
+                    .padding(.horizontal, 4)
+            }
         }
         .id(sessionID)
         .id(cancelGeneration)
@@ -435,7 +412,7 @@ private struct PadScreen: View {
                     LabeledContent("Click / double-click", value: "Tap once / twice")
                     LabeledContent("Right-click", value: "Tap two fingers down together, then lift")
                     LabeledContent("Scroll", value: "Slide two fingers")
-                    LabeledContent("Folded scroll wheel", value: "Slide your thumb up to read farther down. Flick to coast, then touch to stop.")
+                    LabeledContent("Folded scroll wheel", value: "Midway down the right edge of the pad, slide up to scroll down. Flick to coast, then touch the wheel to stop.")
                     LabeledContent("Unfolded pointer", value: "Move slowly to aim. Sweep quickly to travel farther.")
                     LabeledContent("Drag and drop", value: "Hold for the haptic, move, then lift the last finger")
                     LabeledContent("Continue a drag", value: "Add another finger to steer. Keep one finger down as you replace the other.")

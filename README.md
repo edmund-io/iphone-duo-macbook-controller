@@ -38,7 +38,7 @@ On the unfolded trackpad, sweep quickly to cover more screen distance, or slow d
 | --- | --- |
 | Move, click, double-click | Slide, tap, or double-tap with one finger. |
 | Right-click or scroll | Tap two fingers down together and lift, or slide them vertically or horizontally to scroll. |
-| Scroll one-handed while folded | Slide up on the thumb wheel to read farther down. Flick to coast and touch the wheel to stop. In fullscreen the wheel sits above the bottom controls. |
+| Scroll one-handed while folded | The thumb wheel sits halfway down the right edge of the trackpad, including in fullscreen. Slide up to scroll down, flick to coast, and touch the wheel to stop. |
 | Drag or select text | Hold one finger still, then slide. To keep dragging, place another finger before lifting the first. Lift the last finger to drop. |
 | Switch Spaces | Swipe left with three fingers for the Space to the right, or right for the Space to the left. |
 | Mission Control / App Exposé | Swipe up / down with three fingers. |
