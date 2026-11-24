@@ -1,6 +1,26 @@
 import SwiftUI
 import UIKit
 
+/// The control strip shares the pad's dot grid, but only the input view receives gestures.
+struct TrackpadBackground: View {
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        Canvas { context, size in
+            let bounds = CGRect(origin: .zero, size: size)
+            context.fill(Path(bounds), with: .color(Color(white: colorScheme == .dark ? 0.12 : 0.94)))
+            let step: CGFloat = 24
+            var dots = Path()
+            for x in stride(from: bounds.midX.truncatingRemainder(dividingBy: step), to: bounds.maxX, by: step) {
+                for y in stride(from: bounds.midY.truncatingRemainder(dividingBy: step), to: bounds.maxY, by: step) {
+                    dots.addEllipse(in: CGRect(x: x, y: y, width: 1.5, height: 1.5))
+                }
+            }
+            context.fill(dots, with: .color(.primary.opacity(0.12)))
+        }
+    }
+}
+
 struct TouchSurface: UIViewRepresentable {
     let enabled: Bool
     let haptics: Bool
@@ -33,15 +53,14 @@ final class PadView: UIView {
     override init(frame: CGRect) {
         super.init(frame: frame)
         isMultipleTouchEnabled = true
-        isOpaque = true
-        contentMode = .redraw
+        isOpaque = false
+        backgroundColor = .clear
         layer.addSublayer(rings.layer)
         isAccessibilityElement = true
         accessibilityLabel = "Trackpad surface"
         accessibilityTraits = [.allowsDirectInteraction]
         registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (view: PadView, _) in
             view.rings.color = view.ringColor
-            view.setNeedsDisplay()
         }
         rings.color = ringColor
     }
@@ -75,20 +94,6 @@ final class PadView: UIView {
 
     private var ringColor: CGColor {
         UIColor.label.resolvedColor(with: traitCollection).withAlphaComponent(0.52).cgColor
-    }
-
-    override func draw(_ rect: CGRect) {
-        guard let graphics = UIGraphicsGetCurrentContext() else { return }
-        let dark = traitCollection.userInterfaceStyle == .dark
-        UIColor(white: dark ? 0.12 : 0.94, alpha: 1).setFill()
-        graphics.fill(bounds)
-        UIColor.label.withAlphaComponent(0.12).setFill()
-        let step: CGFloat = 24
-        for x in stride(from: bounds.midX.truncatingRemainder(dividingBy: step), to: bounds.maxX, by: step) {
-            for y in stride(from: bounds.midY.truncatingRemainder(dividingBy: step), to: bounds.maxY, by: step) {
-                graphics.fillEllipse(in: CGRect(x: x, y: y, width: 1.5, height: 1.5))
-            }
-        }
     }
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {

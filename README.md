@@ -38,7 +38,9 @@ For daily use, leave Duo Receiver running and open Duo Pad. It reconnects automa
 | Back / forward in Safari or Chrome | Swipe right / left with four fingers. |
 | Zoom in / out in Safari, Chrome, or Preview | Pinch apart / together with two fingers. |
 
-**Control deck.** Folded, tap the grid icon for **Controls → Edit**. Unfolded, swipe through the bottom row and tap the sliders icon to edit. Choose media buttons or saved Mac Shortcuts. Open **…** for haptics, the gesture guide, or fullscreen. In fullscreen, the bottom **…** menu lets you switch modes or exit.
+**Control deck.** Playback and volume sit in separate groups along the bottom of the unfolded Duo. Saved Mac Shortcuts show their names. Swipe the row to reach more controls, or tap the sliders to edit. Folded, use **Controls → Edit**. Open **…** for haptics, the gesture guide, or fullscreen. In fullscreen, the bottom **…** menu lets you edit the deck, switch modes, or exit.
+
+[Light screenshot](Docs/Screenshots/trackpad-light.png) · [Dark screenshot](Docs/Screenshots/trackpad-dark.png)
 
 **Draw directly on a Mac window.**
 

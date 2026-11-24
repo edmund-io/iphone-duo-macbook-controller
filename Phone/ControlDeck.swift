@@ -29,6 +29,17 @@ enum DeckButton: Codable, Hashable, Identifiable {
 }
 
 private extension MediaKey {
+    enum Group {
+        case playback, volume
+    }
+
+    var group: Group {
+        switch self {
+        case .previous, .playPause, .next: return .playback
+        case .volumeDown, .volumeUp, .mute: return .volume
+        }
+    }
+
     var title: String {
         switch self {
         case .playPause: return "Play / pause"
@@ -58,18 +69,38 @@ struct DeckControls: View {
     let haptics: Bool
     let inRow: Bool
     @State private var pressCount = 0
-    @ScaledMetric(relativeTo: .caption) private var cardWidth: CGFloat = 90
+    @ScaledMetric(relativeTo: .subheadline) private var shortcutTitleWidth: CGFloat = 208
+
+    // Only join neighbors so a saved shortcut can split two media controls.
+    private var rowGroups: [[DeckButton]] {
+        var groups: [[DeckButton]] = []
+        for button in buttons {
+            if case .media(let key) = button, case .media(let previous)? = groups.last?.last,
+               key.group == previous.group {
+                groups[groups.count - 1].append(button)
+            } else {
+                groups.append([button])
+            }
+        }
+        return groups
+    }
 
     var body: some View {
         Group {
             if inRow {
                 ScrollView(.horizontal) {
-                    LazyHStack(spacing: 6) {
-                        ForEach(buttons) { button in
-                            control(button).frame(width: cardWidth)
+                    LazyHStack(spacing: 8) {
+                        ForEach(rowGroups, id: \.first?.id) { group in
+                            HStack(spacing: 0) {
+                                ForEach(group) { control($0) }
+                            }
+                            .padding(.horizontal, 2)
+                            .background(Color(uiColor: .tertiarySystemFill), in: Capsule())
                         }
                     }
+                    .buttonStyle(DeckRowPressStyle())
                 }
+                .scrollIndicators(.hidden)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityIdentifier("Deck row")
@@ -80,6 +111,7 @@ struct DeckControls: View {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 86), spacing: 8)], spacing: 8) {
                         ForEach(buttons) { control($0) }
                     }
+                    .buttonStyle(.plain)
                 }
             }
         }
@@ -95,18 +127,32 @@ struct DeckControls: View {
             }
             if haptics { pressCount += 1 }
         } label: {
-            VStack(spacing: inRow ? 3 : 8) {
-                Image(systemName: button.symbol).font(.title3)
-                Text(title)
-                    .font(.caption.weight(.medium))
-                    .multilineTextAlignment(.center)
-                    .lineLimit(inRow ? 2 : 3)
+            if inRow {
+                HStack(spacing: 6) {
+                    Image(systemName: button.symbol).font(.body.weight(.medium))
+                    if case .shortcut = button {
+                        Text(title)
+                            .font(.subheadline.weight(.medium))
+                            .lineLimit(1)
+                            .frame(maxWidth: shortcutTitleWidth)
+                    }
+                }
+                .padding(.horizontal, 8)
+                .frame(minWidth: 48, minHeight: 44)
+                .contentShape(Rectangle())
+            } else {
+                VStack(spacing: 8) {
+                    Image(systemName: button.symbol).font(.title3)
+                    Text(title)
+                        .font(.caption.weight(.medium))
+                        .multilineTextAlignment(.center)
+                        .lineLimit(3)
+                }
+                .padding(4)
+                .frame(maxWidth: .infinity, minHeight: 68)
+                .background(Color(uiColor: .secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12))
             }
-            .padding(4)
-            .frame(maxWidth: .infinity, minHeight: inRow ? 48 : 68)
-            .background(Color(uiColor: .secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12))
         }
-        .buttonStyle(.plain)
         .disabled(!connection.connected || isMissing(button))
         .accessibilityLabel(title)
     }
@@ -123,6 +169,17 @@ struct DeckControls: View {
             return !connection.shortcuts.contains { $0.id == shortcut.id }
         }
         return false
+    }
+}
+
+private struct DeckRowPressStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .foregroundStyle(.primary)
+            .background(configuration.isPressed ? Color(uiColor: .secondarySystemFill) : .clear, in: Capsule())
+            .opacity(isEnabled ? 1 : 0.4)
     }
 }
 

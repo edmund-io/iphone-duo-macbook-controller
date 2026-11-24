@@ -66,9 +66,10 @@ private struct PadScreen: View {
             if fullscreen {
                 surface
                     .ignoresSafeArea(.container, edges: [.top, .horizontal])
-                    .safeAreaInset(edge: .bottom, spacing: 4) {
-                        dock.padding(.horizontal, 4)
+                    .safeAreaInset(edge: .bottom, spacing: 0) {
+                        dock.padding(.horizontal, 8).padding(.vertical, 3)
                     }
+                    .background { trackpadBackground.ignoresSafeArea() }
                     .toolbarVisibility(.hidden, for: .navigationBar, .statusBar)
             } else {
                 standardLayout
@@ -125,8 +126,14 @@ private struct PadScreen: View {
                             if !wide { controlsButton }
                         }
                     }
-                    surface
-                    if wide { dock }
+                    VStack(spacing: 0) {
+                        surface
+                        if wide {
+                            dock.padding(.horizontal, 8).padding(.vertical, 3)
+                        }
+                    }
+                    .background { trackpadBackground }
+                    .clipShape(RoundedRectangle(cornerRadius: 16))
                 }
                 .padding(.horizontal, 12)
                 .padding(.bottom, 6)
@@ -210,22 +217,31 @@ private struct PadScreen: View {
                            systemImage: "link") { sheet = .connection }
                     Button("Exit Fullscreen", systemImage: "arrow.down.right.and.arrow.up.left") { fullscreen = false }
                 } label: {
-                    Image(systemName: "ellipsis.circle").font(.title2).frame(width: 44, height: 44)
+                    Image(systemName: "ellipsis").font(.body.weight(.semibold))
+                        .frame(width: 44, height: 44).contentShape(Rectangle())
                 }
                 .accessibilityLabel("Fullscreen options")
             } else {
                 Button { sheet = .editDeck } label: {
-                    Image(systemName: "slider.horizontal.3").frame(width: 44, height: 44)
+                    Image(systemName: "slider.horizontal.3").font(.body.weight(.medium))
+                        .frame(width: 44, height: 44).contentShape(Rectangle())
                 }
                 .accessibilityLabel("Edit controls")
             }
         }
+        .tint(.primary)
         .frame(maxWidth: .infinity)
+    }
+
+    @ViewBuilder private var trackpadBackground: some View {
+        if mode == .trackpad { TrackpadBackground().allowsHitTesting(false).accessibilityHidden(true) }
     }
 
     @ViewBuilder private var surface: some View {
         ZStack {
-            RoundedRectangle(cornerRadius: fullscreen ? 0 : 16).fill(Color(uiColor: .secondarySystemBackground))
+            if mode == .pencil {
+                RoundedRectangle(cornerRadius: fullscreen ? 0 : 16).fill(Color(uiColor: .secondarySystemBackground))
+            }
             if !connection.connected {
                 VStack(spacing: 8) {
                     if connection.checkingSavedPairing {
