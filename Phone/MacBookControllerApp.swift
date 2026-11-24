@@ -1,7 +1,7 @@
 import SwiftUI
 
 @main
-struct DuoPadApp: App {
+struct MacBookControllerApp: App {
     var body: some Scene {
         WindowGroup { PadScreen() }
     }
@@ -165,7 +165,8 @@ private struct PadScreen: View {
                 }
                 .padding(.horizontal, 12)
                 .padding(.bottom, 6)
-                .navigationTitle(usesSidebar ? "" : connection.activeRoute.map { "Duo Pad · \($0)" } ?? "Duo Pad")
+                .navigationTitle(usesSidebar ? "" : (wide ? "iPhone Duo MacBook Controller" : "MacBook Controller"))
+                .navigationSubtitle(usesSidebar ? "" : connection.activeRoute ?? "")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .topBarLeading) {
@@ -308,14 +309,14 @@ private struct PadScreen: View {
                     } else if let mac = connection.pairedPeer {
                         ProgressView().accessibilityHidden(true)
                         Text("Reconnecting to \(mac)…").font(.headline)
-                        Text("Keep Duo Receiver open on your Mac.").foregroundStyle(.secondary)
+                        Text("Keep the receiver open on your Mac.").foregroundStyle(.secondary)
                         if mode == .pencil, Self.pencilOSAvailable, !connection.waitingToRequestCanvas {
                             shareWindowButton
                         }
                     } else {
                         Image(systemName: "laptopcomputer").font(.largeTitle)
                         Text("Connect to your Mac").font(.headline)
-                        Text("Open Duo Receiver on your Mac to pair for the first time.")
+                        Text("Open iPhone Duo MacBook Controller Receiver on your Mac to pair.")
                             .foregroundStyle(.secondary)
                         Button("Choose Mac") { sheet = .connection }.buttonStyle(.bordered)
                     }
@@ -330,7 +331,7 @@ private struct PadScreen: View {
                 } else if connection.supportsWindowCanvas {
                     windowCanvas(sessionID: sessionID)
                 } else {
-                    ContentUnavailableView("Update Duo Receiver on your Mac to use Pencil", systemImage: "macwindow")
+                    ContentUnavailableView("Update the receiver on your Mac to use Pencil", systemImage: "macwindow")
                 }
             }
         }
@@ -482,7 +483,7 @@ private struct PadScreen: View {
 
 private extension View {
     func connectionNotice(_ connection: PadConnection, visible: Bool) -> some View {
-        alert("Duo Receiver", isPresented: Binding(get: { visible && connection.notice != nil }, set: { shown in
+        alert("Mac receiver", isPresented: Binding(get: { visible && connection.notice != nil }, set: { shown in
             if !shown && visible { connection.notice = nil }
         })) {
             Button("OK") { connection.notice = nil }
@@ -523,7 +524,7 @@ private struct ConnectionSettings: View {
             if connection.pairedPeer == nil && !connection.checkingSavedPairing {
                 Section("Nearby Macs") {
                     if connection.peers.isEmpty {
-                        Text("Open Duo Receiver on your Mac and allow Local Network access on both devices. Connect by USB-C, shared Wi-Fi, or direct Wi-Fi.")
+                        Text("Open iPhone Duo MacBook Controller Receiver on your Mac and allow Local Network access on both devices. Connect by USB-C, shared Wi-Fi, or direct Wi-Fi.")
                             .foregroundStyle(.secondary)
                     } else {
                         Picker("Mac", selection: $peer) {
@@ -543,7 +544,7 @@ private struct ConnectionSettings: View {
                 } header: {
                     Text("Pairing key")
                 } footer: {
-                    Text("Copy the key from the Duo Receiver menu on your Mac. Use Universal Clipboard to paste it here, or enter it by hand.")
+                    Text("Copy the key from the receiver’s menu on your Mac. Use Universal Clipboard to paste it here, or enter it by hand.")
                 }
             }
         }

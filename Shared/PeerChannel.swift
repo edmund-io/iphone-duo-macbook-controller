@@ -167,7 +167,7 @@ final class PeerChannel {
                     guard buffer.count >= length + 4 else { break }
                     let body = buffer.dropFirst(4).prefix(length)
                     guard let message = try? decoder.decode(WireMessage.self, from: body) else {
-                        finish("Incompatible message. Update both Duo apps.")
+                        finish("Incompatible message. Update the controller on your Duo and the receiver on your Mac.")
                         return
                     }
                     buffer.removeFirst(4 + length)

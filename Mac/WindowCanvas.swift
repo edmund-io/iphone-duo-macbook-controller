@@ -13,7 +13,7 @@ final class WindowCanvas: NSObject, SCContentSharingPickerObserver, SCStreamDele
     var onStop: (String) -> Void = { _ in }
     private(set) var minimumRevision: UInt64 = 1
 
-    private let captureQueue = DispatchQueue(label: "DuoPad.canvas.capture", qos: .userInitiated)
+    private let captureQueue = DispatchQueue(label: "io.edmund.iphone-duo-macbook-controller.canvas.capture", qos: .userInitiated)
     private lazy var mailbox = CanvasCaptureMailbox { [weak self] stream, output, changed in
         self?.receive(stream, output: output, intermediateChange: changed)
     }
@@ -134,7 +134,7 @@ final class WindowCanvas: NSObject, SCContentSharingPickerObserver, SCStreamDele
         configuration.captureMicrophone = false
         configuration.includeChildWindows = false
         configuration.ignoreShadowsSingleWindow = true
-        configuration.streamName = "Duo Pad Pencil"
+        configuration.streamName = "iPhone Duo MacBook Controller Pencil"
         windowID = window.windowID
         encoder = CanvasEncoder()
         let stream = SCStream(filter: filter, configuration: configuration, delegate: self)

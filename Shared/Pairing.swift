@@ -3,6 +3,7 @@ import Network
 import Security
 
 enum DuoNetwork {
+    // Existing versions discover and authenticate using these original v1 identifiers.
     static let serviceType = "_duopad._tcp"
     static let directServiceType = "_duopad-p2p._tcp"
     static let keyLength = 16

@@ -76,7 +76,7 @@ private extension Data {
 /// Acknowledging frames on receipt prevents a fast encoder from building a TCP backlog on a slow route.
 final class CanvasVideoSender {
     typealias Encode = (@escaping (CanvasVideoFrame?) -> Void) -> Void
-    private let queue = DispatchQueue(label: "DuoPad.window-video.send", qos: .userInitiated)
+    private let queue = DispatchQueue(label: "io.edmund.iphone-duo-macbook-controller.window-video.send", qos: .userInitiated)
     private var listener: NWListener?
     private var connecting: [UUID: NWConnection] = [:]
     private var connection: NWConnection?
@@ -212,7 +212,7 @@ final class CanvasVideoSender {
 }
 
 final class CanvasVideoReceiver {
-    private let queue = DispatchQueue(label: "DuoPad.window-video.receive", qos: .userInitiated)
+    private let queue = DispatchQueue(label: "io.edmund.iphone-duo-macbook-controller.window-video.receive", qos: .userInitiated)
     private let socket: NWConnection
     private let onFrame: (CanvasVideoFrame) -> Void
     private let onFailure: (String) -> Void

@@ -19,6 +19,7 @@ struct BluetoothAssistKey {
 
     private init(secret: SymmetricKey) {
         self.secret = secret
+        // Both peers derive their keys with this fixed v1 protocol salt.
         let salt = Data("DuoPad Bluetooth v1".utf8)
         motionKey = HKDF<SHA256>.deriveKey(inputKeyMaterial: secret, salt: salt,
                                            info: Data("motion".utf8), outputByteCount: 32)

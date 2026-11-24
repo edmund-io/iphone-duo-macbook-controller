@@ -158,11 +158,11 @@ final class PadConnection: ObservableObject {
 
     func pair(peer: String, key: String) {
         guard active, routes[peer] != nil else {
-            notice = "This Mac is no longer visible. Open Duo Receiver and check the cable or Wi-Fi connection."
+            notice = "This Mac is no longer visible. Open the receiver on your Mac and check the cable or Wi-Fi connection."
             return
         }
         guard let keyData = DuoNetwork.decodeKey(key.trimmingCharacters(in: .whitespacesAndNewlines)) else {
-            notice = "Copy the full pairing key from Duo Receiver on your Mac."
+            notice = "Copy the full pairing key from the receiver on your Mac."
             return
         }
         // First-time pairing can begin while the user is already waiting in Pencil mode.
@@ -438,7 +438,7 @@ final class PadConnection: ObservableObject {
         } else if manualPairing != nil {
             manualPairing = nil
             status = "Couldn’t pair with \(target.peer)"
-            notice = "\(status). Check the pairing key and that Duo Receiver is open." + (lastError.map { " \($0)" } ?? "")
+            notice = "\(status). Check the pairing key and make sure the receiver is open on your Mac." + (lastError.map { " \($0)" } ?? "")
         } else if !candidates.isEmpty && peerRetry == nil {
             // Retry an unavailable cable in the background while Wi-Fi is working.
             let delay = session == nil ? peerDelay : 30

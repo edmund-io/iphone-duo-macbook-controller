@@ -8,11 +8,11 @@ final class ReceiverDelegate: NSObject, NSApplicationDelegate {
 }
 
 @main
-struct DuoReceiverApp: App {
+struct MacBookControllerReceiverApp: App {
     @NSApplicationDelegateAdaptor(ReceiverDelegate.self) private var delegate
 
     var body: some Scene {
-        MenuBarExtra("Duo Receiver", image: "MenuTrackpad") {
+        MenuBarExtra("iPhone Duo MacBook Controller Receiver", image: "MenuTrackpad") {
             ReceiverPanel(model: delegate.model)
         }
         .menuBarExtraStyle(.window)
@@ -26,7 +26,9 @@ private struct ReceiverPanel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
-                Text("Duo Receiver").font(.headline)
+                Text("iPhone Duo MacBook Controller Receiver")
+                    .font(.headline)
+                    .fixedSize(horizontal: false, vertical: true)
                 Spacer()
                 Image(systemName: model.connected ? "link" : "antenna.radiowaves.left.and.right")
                     .foregroundStyle(.secondary)

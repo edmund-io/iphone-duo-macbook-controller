@@ -63,7 +63,7 @@ final class BluetoothMotionPeripheral: NSObject, CBPeripheralManagerDelegate {
         case .poweredOff:
             statusChanged("Bluetooth is off on the Duo.")
         case .unauthorized:
-            statusChanged("Allow Bluetooth for DuoPad in Settings to assist the pointer.")
+            statusChanged("In Settings, allow Bluetooth for iPhone Duo MacBook Controller to assist pointer movement.")
         case .unsupported:
             statusChanged("Bluetooth assistance is unavailable on this device.")
         default:

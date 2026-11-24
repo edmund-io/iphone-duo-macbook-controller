@@ -38,7 +38,7 @@ struct CanvasCaptureGeometry: Equatable {
 }
 
 final class CanvasEncoder {
-    private let queue = DispatchQueue(label: "DuoPad.canvas.encode", qos: .userInitiated)
+    private let queue = DispatchQueue(label: "io.edmund.iphone-duo-macbook-controller.canvas.encode", qos: .userInitiated)
     private let context = CIContext(options: [.cacheIntermediates: false])
     private let colorSpace = CGColorSpace(name: CGColorSpace.sRGB)!
     private var session: VTCompressionSession?

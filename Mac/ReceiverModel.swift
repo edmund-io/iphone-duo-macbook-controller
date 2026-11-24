@@ -111,7 +111,7 @@ final class ReceiverModel: ObservableObject {
         if accessibility { return true }
         if !sentPermissionNotice {
             sentPermissionNotice = true
-            server.send(.notice("Allow Accessibility in Duo Receiver on your Mac to use the trackpad, Pencil, and media keys."))
+            server.send(.notice("On your Mac, allow Accessibility for iPhone Duo MacBook Controller Receiver to use the trackpad, Pencil, and media keys."))
         }
         return false
     }

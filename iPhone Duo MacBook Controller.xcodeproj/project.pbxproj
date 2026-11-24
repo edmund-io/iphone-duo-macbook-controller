@@ -6,18 +6,18 @@
 	objects = {
 
 /* Begin PBXFileReference section */
-		00000000000000000000000B /* DuoPad.app */ = {
+		00000000000000000000000B /* iPhone Duo MacBook Controller.app */ = {
 			isa = PBXFileReference;
 			explicitFileType = wrapper.application;
 			includeInIndex = 0;
-			path = DuoPad.app;
+			path = "iPhone Duo MacBook Controller.app";
 			sourceTree = BUILT_PRODUCTS_DIR;
 		};
-		000000000000000000000015 /* DuoReceiver.app */ = {
+		000000000000000000000015 /* iPhone Duo MacBook Controller Receiver.app */ = {
 			isa = PBXFileReference;
 			explicitFileType = wrapper.application;
 			includeInIndex = 0;
-			path = DuoReceiver.app;
+			path = "iPhone Duo MacBook Controller Receiver.app";
 			sourceTree = BUILT_PRODUCTS_DIR;
 		};
 /* End PBXFileReference section */
@@ -54,8 +54,8 @@
 		000000000000000000000002 /* Products */ = {
 			isa = PBXGroup;
 			children = (
-				00000000000000000000000B /* DuoPad.app */,
-				000000000000000000000015 /* DuoReceiver.app */,
+				00000000000000000000000B /* iPhone Duo MacBook Controller.app */,
+				000000000000000000000015 /* iPhone Duo MacBook Controller Receiver.app */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -108,9 +108,9 @@
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXNativeTarget section */
-		00000000000000000000000A /* DuoPad */ = {
+		00000000000000000000000A /* iPhone Duo MacBook Controller */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = 00000000000000000000000F /* Build configuration list for DuoPad */;
+			buildConfigurationList = 00000000000000000000000F /* Build configuration list for iPhone Duo MacBook Controller */;
 			buildPhases = (
 				00000000000000000000000C /* Sources */,
 				00000000000000000000000D /* Frameworks */,
@@ -122,14 +122,14 @@
 				000000000000000000000003 /* Phone */,
 				000000000000000000000005 /* Shared */,
 			);
-			name = DuoPad;
-			productName = DuoPad;
-			productReference = 00000000000000000000000B /* DuoPad.app */;
+			name = "iPhone Duo MacBook Controller";
+			productName = "iPhone Duo MacBook Controller";
+			productReference = 00000000000000000000000B /* iPhone Duo MacBook Controller.app */;
 			productType = "com.apple.product-type.application";
 		};
-		000000000000000000000014 /* DuoReceiver */ = {
+		000000000000000000000014 /* iPhone Duo MacBook Controller Receiver */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = 000000000000000000000019 /* Build configuration list for DuoReceiver */;
+			buildConfigurationList = 000000000000000000000019 /* Build configuration list for iPhone Duo MacBook Controller Receiver */;
 			buildPhases = (
 				000000000000000000000016 /* Sources */,
 				000000000000000000000017 /* Frameworks */,
@@ -141,9 +141,9 @@
 				000000000000000000000004 /* Mac */,
 				000000000000000000000005 /* Shared */,
 			);
-			name = DuoReceiver;
-			productName = DuoReceiver;
-			productReference = 000000000000000000000015 /* DuoReceiver.app */;
+			name = "iPhone Duo MacBook Controller Receiver";
+			productName = "iPhone Duo MacBook Controller Receiver";
+			productReference = 000000000000000000000015 /* iPhone Duo MacBook Controller Receiver.app */;
 			productType = "com.apple.product-type.application";
 		};
 /* End PBXNativeTarget section */
@@ -170,8 +170,8 @@
 			projectDirPath = "";
 			projectRoot = "";
 			targets = (
-				00000000000000000000000A /* DuoPad */,
-				000000000000000000000014 /* DuoReceiver */,
+				00000000000000000000000A /* iPhone Duo MacBook Controller */,
+				000000000000000000000014 /* iPhone Duo MacBook Controller Receiver */,
 			);
 		};
 /* End PBXProject section */
@@ -184,11 +184,11 @@
 				CLANG_ENABLE_MODULES = YES;
 				CLANG_ENABLE_OBJC_ARC = YES;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 17;
+				CURRENT_PROJECT_VERSION = 18;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
 				GCC_C_LANGUAGE_STANDARD = gnu17;
-				MARKETING_VERSION = 0.8.2;
+				MARKETING_VERSION = 0.8.3;
 				SWIFT_VERSION = 5.0;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				ENABLE_TESTABILITY = YES;
@@ -207,7 +207,7 @@
 				DEVELOPMENT_TEAM = VHBYLKMAU6;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Config/LocalNetwork.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = "Duo Pad";
+				INFOPLIST_KEY_CFBundleDisplayName = "$(PRODUCT_NAME)";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.utilities";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
@@ -235,7 +235,7 @@
 				ENABLE_HARDENED_RUNTIME = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Config/LocalNetwork.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = "Duo Receiver";
+				INFOPLIST_KEY_CFBundleDisplayName = "$(PRODUCT_NAME)";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.utilities";
 				INFOPLIST_KEY_LSUIElement = YES;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks";
@@ -254,11 +254,11 @@
 				CLANG_ENABLE_MODULES = YES;
 				CLANG_ENABLE_OBJC_ARC = YES;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 17;
+				CURRENT_PROJECT_VERSION = 18;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
 				GCC_C_LANGUAGE_STANDARD = gnu17;
-				MARKETING_VERSION = 0.8.2;
+				MARKETING_VERSION = 0.8.3;
 				SWIFT_VERSION = 5.0;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				SWIFT_COMPILATION_MODE = wholemodule;
@@ -273,7 +273,7 @@
 				DEVELOPMENT_TEAM = VHBYLKMAU6;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Config/LocalNetwork.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = "Duo Pad";
+				INFOPLIST_KEY_CFBundleDisplayName = "$(PRODUCT_NAME)";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.utilities";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
@@ -301,7 +301,7 @@
 				ENABLE_HARDENED_RUNTIME = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Config/LocalNetwork.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = "Duo Receiver";
+				INFOPLIST_KEY_CFBundleDisplayName = "$(PRODUCT_NAME)";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.utilities";
 				INFOPLIST_KEY_LSUIElement = YES;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks";
@@ -316,7 +316,7 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
-		00000000000000000000000F /* Build configuration list for DuoPad */ = {
+		00000000000000000000000F /* Build configuration list for iPhone Duo MacBook Controller */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				000000000000000000000010 /* Debug */,
@@ -325,7 +325,7 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-		000000000000000000000019 /* Build configuration list for DuoReceiver */ = {
+		000000000000000000000019 /* Build configuration list for iPhone Duo MacBook Controller Receiver */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				00000000000000000000001A /* Debug */,

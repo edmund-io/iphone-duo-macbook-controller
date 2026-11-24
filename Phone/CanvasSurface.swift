@@ -24,7 +24,7 @@ final class WindowDrawingView: UIView {
     private let picture = CALayer()
     private let ink = CAShapeLayer()
     private let decoder = CanvasDecoder()
-    private let decodeQueue = DispatchQueue(label: "DuoPad.canvas.decode", qos: .userInitiated)
+    private let decodeQueue = DispatchQueue(label: "io.edmund.iphone-duo-macbook-controller.canvas.decode", qos: .userInitiated)
     private weak var source: CurrentValueSubject<CanvasVideoFrame?, Never>?
     private var subscription: AnyCancellable?
     private var decodeGeneration = 0

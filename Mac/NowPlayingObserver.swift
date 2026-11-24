@@ -14,7 +14,7 @@ final class NowPlayingObserver: @unchecked Sendable {
     }
     static let setupHint = "Install media-control with Homebrew (brew install media-control), then retry sharing."
 
-    private let queue = DispatchQueue(label: "io.edmund.duopad.nowplaying", qos: .utility)
+    private let queue = DispatchQueue(label: "io.edmund.iphone-duo-macbook-controller.nowplaying", qos: .utility)
     private let binary: URL?
     private let send: (WireMessage) -> Void
     private let failed: (String) -> Void

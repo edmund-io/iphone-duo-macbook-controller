@@ -1,14 +1,14 @@
-# iPhone Duo <> MacOS Trackpad
+# iPhone Duo MacBook Controller
 
-Turn your iPhone Duo into a trackpad, a control deck for media and Mac Shortcuts, or an Apple Pencil drawing surface. **Duo Pad** runs on the phone and **Duo Receiver** lives in your Mac’s menu bar. An optional Now Playing card shows what’s playing on the Mac.
+Turn your iPhone Duo into a trackpad, a control deck for media and Mac Shortcuts, or an Apple Pencil drawing surface. The controller runs on the phone and its companion receiver lives in your Mac’s menu bar. An optional Now Playing card shows what’s playing on the Mac.
 
 ## Privacy and security
 
-Duo Pad pairs locally without an account. A pairing key in Keychain authenticates the encrypted connection. Optional Bluetooth assistance sends encrypted copies of pointer movement. The apps have no analytics or cloud relay. Shortcuts you run can contact their own online services.
+The controller pairs locally without an account. A pairing key in Keychain authenticates the encrypted connection. Optional Bluetooth assistance sends encrypted copies of pointer movement. The apps have no analytics or cloud relay. Shortcuts you run can contact their own online services.
 
-With **Share Now Playing** enabled, the Mac sends the current media title, artist or channel, playback timing, and a small cover image to the connected Duo. The receiver uses artwork supplied with the item and can fetch a cover from a Spotify or YouTube artwork server when the player supplies a supported image URL. Track information and images stay in memory. Chrome reports playback through macOS, so Duo Pad needs no access to your tabs or browsing history.
+With **Share Now Playing** enabled, the Mac sends the current media title, artist or channel, playback timing, and a small cover image to the connected Duo. The receiver uses artwork supplied with the item and can fetch a cover from a Spotify or YouTube artwork server when the player supplies a supported image URL. Track information and images stay in memory. Chrome reports playback through macOS, so the controller needs no access to your tabs or browsing history.
 
-Switching to Pencil opens Apple's window picker on the Mac. Capture starts only when you choose a window. Duo Receiver streams that window to your paired Duo over a separate encrypted connection. Frames stay in memory. The apps save no recording and capture no audio. Leaving Pencil mode, locking the Duo, or disconnecting ends sharing. Trackpad uses no screen capture.
+Switching to Pencil opens Apple's window picker on the Mac. Capture starts only when you choose a window. The receiver streams that window to your paired Duo over a separate encrypted connection. Frames stay in memory. The apps save no recording and capture no audio. Leaving Pencil mode, locking the Duo, or disconnecting ends sharing. Trackpad uses no screen capture.
 
 ## Install and run
 
@@ -17,16 +17,16 @@ You’ll need Xcode 27.2+, macOS 26+, and an iPhone Duo with iOS 27.1+. Drawing 
 1. On your Mac, clone the repository and open the project.
 
    ```sh
-   git clone https://github.com/edmund-io/iphone-duo-trackpad.git
-   cd iphone-duo-trackpad
-   open DuoTrackpad.xcodeproj
+   git clone https://github.com/edmund-io/iphone-duo-macbook-controller.git
+   cd iphone-duo-macbook-controller
+   open "iPhone Duo MacBook Controller.xcodeproj"
    ```
 
 2. Connect the unlocked Duo with a USB-C data cable. Trust the Mac and enable **Settings → Privacy & Security → Developer Mode** on the Duo. In Xcode, choose your team under **Signing & Capabilities** for both targets.
-3. Run **DuoReceiver → My Mac** (⌘R). Click the trackpad icon in the menu bar, choose **Allow Accessibility…**, and enable the receiver. Run **DuoPad → your iPhone Duo** (⌘R). Allow **Local Network** access on both devices when prompted.
+3. Run **iPhone Duo MacBook Controller Receiver → My Mac** (⌘R). Click the trackpad icon in the menu bar, choose **Allow Accessibility…**, and enable the receiver. Run **iPhone Duo MacBook Controller → your iPhone Duo** (⌘R). Allow **Local Network** access on both devices when prompted.
 4. On the Mac, choose **Copy key** or **Show pairing key**. On the Duo, tap **Choose Mac**, select your Mac, paste or type the key, and tap **Pair with Mac**.
 
-For daily use, leave Duo Receiver running and open Duo Pad. It reconnects automatically. USB-C takes priority. Unplug to use shared Wi-Fi. For a direct wireless connection, turn on **Allow direct Wi-Fi** in the receiver and **Direct Wi-Fi + Bluetooth** in the Duo’s connection settings. Keep both radios on and allow Bluetooth if prompted.
+For daily use, leave the receiver running on your Mac and open the controller on your Duo. It reconnects automatically. USB-C takes priority. Unplug to use shared Wi-Fi. For a direct wireless connection, turn on **Allow direct Wi-Fi** in the receiver and **Direct Wi-Fi + Bluetooth** in the Duo’s connection settings. Keep both radios on and allow Bluetooth if prompted.
 
 For **Now Playing**, install the optional Mac helper with `brew install media-control`, then turn on **Share Now Playing** in the receiver menu. Play something in Spotify or YouTube in Chrome. The Duo follows the item macOS selects, including when the video is in a background tab. [Helper documentation](https://github.com/ungive/media-control)
 
@@ -63,10 +63,10 @@ After you cancel the picker, stop sharing, lock the Duo, or disconnect, tap **Sh
 ## Troubleshooting
 
 - **Xcode can’t install the app.** Select the physical Duo as the destination and enable automatic signing for your team. If Xcode flags an unavailable bundle identifier, choose a unique one.
-- **Mac missing or stuck reconnecting.** Wake the Mac, open Duo Receiver, and check Local Network access on both devices. On guest Wi-Fi, try direct Wi-Fi or a USB-C data cable.
+- **Mac missing or stuck reconnecting.** Wake the Mac, open the receiver, and check Local Network access on both devices. On guest Wi-Fi, try direct Wi-Fi or a USB-C data cable.
 - **Pairing key rejected.** If the Mac was renamed or its key reset, tap **Forget this Mac** on the Duo and pair with the receiver’s current key.
-- **Connected but the pointer stays still.** Enable the running copy of Duo Receiver in **System Settings → Privacy & Security → Accessibility**. Use **Show app in Finder** in the receiver menu to locate it.
-- **Pencil asks for a receiver update.** Run the current **DuoReceiver** target on your Mac. You can use Trackpad with your existing receiver in the meantime.
+- **Connected but the pointer stays still.** Enable the running copy of **iPhone Duo MacBook Controller Receiver** in **System Settings → Privacy & Security → Accessibility**. Use **Show app in Finder** in the receiver menu to locate it.
+- **Pencil asks for a receiver update.** Run the current receiver target on your Mac. You can use Trackpad with your existing receiver in the meantime.
 - **Drawing paused.** Bring the selected document in front on the Mac, dismiss any dialog covering the tip, then lift the Pencil and touch the document again.
 - **Shortcut missing.** Check it in Shortcuts on the Mac, then tap **Refresh shortcuts** in the Duo’s deck editor.
 - **Now Playing is missing.** Check that Control Center on the Mac shows the item, that **Share Now Playing** is on, and that both apps are up to date. If the receiver reports a helper issue after a macOS update, run `brew upgrade media-control` and turn sharing off and back on.

@@ -36,7 +36,7 @@ enum NowPlayingObserverTests {
         // Finder is available independently of the user's chosen media players.
         let finderIcon = NowPlayingObserver.playerIcon("com.apple.finder")
         precondition(finderIcon?.starts(with: [0x89, 0x50, 0x4e, 0x47]) == true && finderIcon!.count <= NowPlayingItem.maxArtworkBytes)
-        precondition(NowPlayingObserver.playerIcon("test.uninstalled.duopad-player") == nil)
+        precondition(NowPlayingObserver.playerIcon("test.uninstalled.controller-player") == nil)
 
         let completed = DispatchSemaphore(value: 0)
         var messages: [WireMessage] = []
@@ -109,7 +109,7 @@ enum NowPlayingObserverTests {
         spotify["artworkData"] = Data("invalid pixels".utf8).base64EncodedString()
         frame(spotify)
         frame(["title": "Live", "playing": true, "bundleIdentifier": "com.google.Chrome"])
-        frame(["title": "Unknown", "bundleIdentifier": "test.uninstalled.duopad-player"])
+        frame(["title": "Unknown", "bundleIdentifier": "test.uninstalled.controller-player"])
         frame([:])
         spotify["title"] = "Remote cover"
         spotify["artworkURL"] = "https://i.scdn.co/image/test"

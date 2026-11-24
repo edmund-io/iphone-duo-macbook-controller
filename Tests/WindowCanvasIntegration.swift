@@ -30,7 +30,7 @@ private final class WindowFixture {
     func run() async throws {
         precondition(CGPreflightScreenCaptureAccess() && CGPreflightPostEventAccess(),
                      "The opt-in test requires Screen Recording and Accessibility access.")
-        window.title = "Duo Pad test document"
+        window.title = "Controller test document"
         window.isReleasedWhenClosed = false
         cover.isReleasedWhenClosed = false
         window.contentView = TestDocument(frame: window.contentView!.bounds)

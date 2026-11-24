@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 cd "$(dirname "$0")/.."
-output=$(mktemp -d "${TMPDIR:-/tmp}/duopad-tests.XXXXXX")
+output=$(mktemp -d "${TMPDIR:-/tmp}/iphone-duo-macbook-controller-tests.XXXXXX")
 trap 'rm -rf "$output"' EXIT
 
 if [ "${1:-}" = "--window-capture" ]; then
