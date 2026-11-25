@@ -1,6 +1,10 @@
-# iPhone Duo MacBook Controller
+# <img src="Docs/Screenshots/app-icon.png" width="48" height="48" align="absmiddle" alt="App icon"> iPhone Duo MacBook Controller
 
 Turn your iPhone Duo into a trackpad, a control deck for media and Mac Shortcuts, or an Apple Pencil drawing surface. The controller runs on the phone and its companion receiver lives in your Mac’s menu bar. An optional Now Playing card shows what’s playing on the Mac.
+
+[![A finger on the unfolded Duo trackpad selects text on a MacBook. Playback and volume controls sit below the touch surface.](Docs/Screenshots/trackpad-in-use.webp)](Docs/Screenshots/trackpad-in-use.webp)
+
+*Hold and drag on the Duo to select text on your Mac. Place another finger before lifting the first to continue a long selection.*
 
 ## Privacy and security
 
@@ -28,6 +32,10 @@ You’ll need Xcode 27.2+, macOS 26+, and an iPhone Duo with iOS 27.1+. Drawing 
 
 For daily use, leave the receiver running on your Mac and open the controller on your Duo. It reconnects automatically. USB-C takes priority. Unplug to use shared Wi-Fi. For a direct wireless connection, turn on **Allow direct Wi-Fi** in the receiver and **Direct Wi-Fi + Bluetooth** in the Duo’s connection settings. Keep both radios on and allow Bluetooth if prompted.
 
+[![The Duo’s connection settings and the Mac receiver menu show a paired Direct Wi-Fi + Bluetooth connection.](Docs/Screenshots/connection.webp)](Docs/Screenshots/connection.webp)
+
+*When Bluetooth is assisting, the Duo and the receiver both show “Direct Wi-Fi + Bluetooth.”*
+
 For **Now Playing**, install the optional Mac helper with `brew install media-control`, then turn on **Share Now Playing** in the receiver menu. Play something in Spotify or YouTube in Chrome. The Duo follows the item macOS selects, including when the video is in a background tab. [Helper documentation](https://github.com/ungive/media-control)
 
 ## Use the iPhone Duo
@@ -45,11 +53,23 @@ On the unfolded trackpad, sweep quickly to cover more screen distance, or slow d
 | Back / forward in Safari or Chrome | Swipe right / left with four fingers. |
 | Zoom in / out in Safari, Chrome, or Preview | Pinch apart / together with two fingers. |
 
+[![A thumb scrolls a Mac document using the wheel halfway down the folded Duo’s right edge.](Docs/Screenshots/folded-scrolling.webp)](Docs/Screenshots/folded-scrolling.webp)
+
+*In folded fullscreen, flick the wheel with your thumb to scroll farther. Touch it again to stop.*
+
 **Control deck.** Playback and volume sit in separate groups along the bottom of the unfolded Duo. Saved Mac Shortcuts show their names. Swipe the row to reach more controls, or tap the sliders to edit. Folded, use **Controls → Edit**. Open **…** for haptics, the gesture guide, or fullscreen. In fullscreen, the bottom **…** menu lets you edit the deck, switch modes, or exit.
+
+[![The unfolded Duo shows grouped media controls and named Mac Shortcuts, with a close-up of the control row.](Docs/Screenshots/control-deck.webp)](Docs/Screenshots/control-deck.webp)
+
+*“Start Focus” and “Open Project” are example Shortcuts. Your deck uses the names you’ve saved on your Mac.*
 
 [Light screenshot](Docs/Screenshots/trackpad-light.png) · [Dark screenshot](Docs/Screenshots/trackpad-dark.png)
 
 **Now Playing.** Tap the artwork and title in the unfolded controls row for the full title, source, and playback progress. Folded, open **Controls**, or tap the playing indicator in the fullscreen row. Live streams can omit duration, and a player icon stands in for missing artwork.
+
+[![The same track appears in the compact Now Playing card and the expanded view with artwork, playback source, and elapsed time.](Docs/Screenshots/now-playing.webp)](Docs/Screenshots/now-playing.webp)
+
+*The compact card leaves room for the trackpad. The expanded card shows “Tidal Hours” playing in Spotify, 1:19 into the track.*
 
 **Draw directly on a Mac window.**
 
@@ -57,6 +77,10 @@ On the unfolded trackpad, sweep quickly to cover more screen distance, or slow d
 2. On the Duo, switch to **Pencil**. The window picker opens on the Mac as soon as the Duo connects. Choose the document there. The whole window, including its toolbars, appears on the Duo.
 3. Touch the visible document with the Pencil and lift to end the stroke. The guide under the tip responds immediately. Preview supplies the final brush appearance and handles undo (⌘Z on the Mac).
 4. Between strokes, pinch or slide two fingers to zoom or pan your view on the Duo. Open the Duo’s options menu for **Fit window** or **Stop sharing**. To choose a different window, select **Change window…** in the Mac receiver’s menu.
+
+[![A USB-C Apple Pencil marks a sketch on the unfolded Duo. Preview on the MacBook shows the same document and stroke.](Docs/Screenshots/pencil-drawing.webp)](Docs/Screenshots/pencil-drawing.webp)
+
+*Pinch to enlarge a detail on the Duo. Use Undo in Preview to change the stroke on both screens.*
 
 After you cancel the picker, stop sharing, lock the Duo, or disconnect, tap **Share Mac window** on the Duo when you're ready to draw again.
 
