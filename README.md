@@ -2,7 +2,7 @@
 
 Turn your iPhone Duo into a trackpad, a control deck for media and Mac Shortcuts, or an Apple Pencil drawing surface. The controller runs on the phone and its companion receiver lives in your Mac’s menu bar. An optional Now Playing card shows what’s playing on the Mac.
 
-[![A finger on the unfolded Duo trackpad selects text on a MacBook. Playback and volume controls sit below the touch surface.](Docs/Screenshots/trackpad-in-use.webp)](Docs/Screenshots/trackpad-in-use.webp)
+[![An unfolded iPhone Duo sits beside a 14-inch MacBook Pro. A fingertip on the Duo’s trackpad selects a phrase on the Mac.](Docs/Screenshots/trackpad-in-use.webp)](Docs/Screenshots/trackpad-in-use.webp)
 
 *Hold and drag on the Duo to select text on your Mac. Place another finger before lifting the first to continue a long selection.*
 
@@ -32,7 +32,7 @@ You’ll need Xcode 27.2+, macOS 26+, and an iPhone Duo with iOS 27.1+. Drawing 
 
 For daily use, leave the receiver running on your Mac and open the controller on your Duo. It reconnects automatically. USB-C takes priority. Unplug to use shared Wi-Fi. For a direct wireless connection, turn on **Allow direct Wi-Fi** in the receiver and **Direct Wi-Fi + Bluetooth** in the Duo’s connection settings. Keep both radios on and allow Bluetooth if prompted.
 
-[![The Duo’s connection settings and the Mac receiver menu show a paired Direct Wi-Fi + Bluetooth connection.](Docs/Screenshots/connection.webp)](Docs/Screenshots/connection.webp)
+[![A folded Duo and a MacBook Pro show the same direct Wi-Fi and Bluetooth connection. An enlarged detail makes the Mac receiver menu readable.](Docs/Screenshots/connection.webp)](Docs/Screenshots/connection.webp)
 
 *When Bluetooth is assisting, the Duo and the receiver both show “Direct Wi-Fi + Bluetooth.”*
 
@@ -53,7 +53,7 @@ On the unfolded trackpad, sweep quickly to cover more screen distance, or slow d
 | Back / forward in Safari or Chrome | Swipe right / left with four fingers. |
 | Zoom in / out in Safari, Chrome, or Preview | Pinch apart / together with two fingers. |
 
-[![A thumb scrolls a Mac document using the wheel halfway down the folded Duo’s right edge.](Docs/Screenshots/folded-scrolling.webp)](Docs/Screenshots/folded-scrolling.webp)
+[![A thumb uses the wheel halfway down the folded Duo’s right edge to scroll a document on the Mac. A close-up shows the wheel under the thumb.](Docs/Screenshots/folded-scrolling.webp)](Docs/Screenshots/folded-scrolling.webp)
 
 *In folded fullscreen, flick the wheel with your thumb to scroll farther. Touch it again to stop.*
 
