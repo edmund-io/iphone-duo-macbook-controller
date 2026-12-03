@@ -9,6 +9,10 @@ enum ScrollPhase: String, Codable {
     case began, changed, ended, cancelled
 }
 
+enum EditingKey: String, Codable, CaseIterable {
+    case backspace, returnKey, tab, escape, left, right, up, down
+}
+
 enum InputAction: Codable, Equatable {
     case move(dx: Double, dy: Double)
     case click(count: Int)
@@ -16,6 +20,8 @@ enum InputAction: Codable, Equatable {
     case dragBegin, dragEnd
     case scroll(dx: Double, dy: Double, phase: ScrollPhase? = nil)
     case gesture(NavigationGesture)
+    case insertText(String)
+    case editingKey(EditingKey)
     case pencilDown(x: Double, y: Double)
     case pencilMove(x: Double, y: Double)
     case windowPencilDown(revision: UInt64, x: Double, y: Double)
@@ -50,7 +56,7 @@ enum WireMessage: Codable, Equatable {
     case media(MediaKey)
     case listShortcuts, runShortcut(String), shortcuts([MacShortcut])
     case welcome(aspectRatio: Double, supportsNavigationGestures: Bool? = nil, supportsBluetoothAssist: Bool? = nil,
-                 supportsWindowCanvas: Bool? = nil, supportsNowPlaying: Bool? = nil)
+                 supportsWindowCanvas: Bool? = nil, supportsNowPlaying: Bool? = nil, supportsKeyboard: Bool? = nil)
     case subscribeNowPlaying
     case nowPlaying(NowPlayingItem?)
     case nowPlayingArtwork(id: String, data: Data)

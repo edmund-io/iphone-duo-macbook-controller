@@ -111,7 +111,7 @@ final class ReceiverModel: ObservableObject {
         if accessibility { return true }
         if !sentPermissionNotice {
             sentPermissionNotice = true
-            server.send(.notice("On your Mac, allow Accessibility for iPhone Duo MacBook Controller Receiver to use the trackpad, Pencil, and media keys."))
+            server.send(.notice("On your Mac, allow Accessibility for iPhone Duo MacBook Controller Receiver to use the trackpad, keyboard, Pencil, and media keys."))
         }
         return false
     }
@@ -135,7 +135,7 @@ final class ReceiverModel: ObservableObject {
     private func sendWelcome() {
         server.send(.welcome(aspectRatio: input.displayAspectRatio, supportsNavigationGestures: true,
                              supportsBluetoothAssist: server.usesDirectWiFi ? true : nil, supportsWindowCanvas: true,
-                             supportsNowPlaying: true))
+                             supportsNowPlaying: true, supportsKeyboard: true))
     }
 
     private func resetNowPlaying() {

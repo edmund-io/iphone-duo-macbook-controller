@@ -63,13 +63,15 @@ enum AssistTests {
             .input(.scroll(dx: 7, dy: 8, phase: .changed)), .input(.gesture(.zoomIn)),
             .input(.pencilDown(x: 0.1, y: 0.2)), .input(.pencilMove(x: 0.2, y: 0.3)), .input(.pencilUp),
             .media(.playPause), .runShortcut("chosen"), .listShortcuts,
+            .input(.insertText("field A")), .input(.editingKey(.tab)), .input(.insertText("field B")),
             .input(.move(dx: 1, dy: -1)), .input(.releaseAll)
         ]
         var order = OrderedControls()
         var received = order.receiveBluetooth(sequence: 0, dx: 1, dy: 2)
         precondition(received == [moves[0]])
         // Future Bluetooth movement waits for the preceding click and all intervening controls.
-        precondition(order.receiveBluetooth(sequence: 14, dx: 1, dy: -1).isEmpty)
+        let lastMove = UInt64(moves.count - 2)
+        precondition(order.receiveBluetooth(sequence: lastMove, dx: 1, dy: -1).isEmpty)
         precondition(order.receiveBluetooth(sequence: 2, dx: -3, dy: 4).isEmpty)
         precondition(order.receiveBluetooth(sequence: 2, dx: -3, dy: 4).isEmpty)
         precondition(order.receiveBluetooth(sequence: 0, dx: 1, dy: 2).isEmpty)
@@ -82,7 +84,7 @@ enum AssistTests {
             precondition(decoded == message && SessionControl(message: control.message) == control)
         }
         precondition(received == moves)
-        precondition(order.receiveBluetooth(sequence: 14, dx: 1, dy: -1).isEmpty)
+        precondition(order.receiveBluetooth(sequence: lastMove, dx: 1, dy: -1).isEmpty)
     }
 
     static func fallbackAndWindow() throws {

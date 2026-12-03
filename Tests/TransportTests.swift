@@ -67,7 +67,8 @@ enum TransportTests {
         let boundaries: [WireMessage] = [.input(.dragBegin), forward, forward, .input(.dragEnd),
                                          .input(.pencilDown(x: 0, y: 0)), .input(.pencilMove(x: 0.2, y: 0.6)),
                                          .input(.pencilMove(x: 0.3, y: 0.7)), .input(.pencilUp),
-                                         .input(.click(count: 1)), .input(.scroll(dx: 0, dy: 0, phase: .began))]
+                                         .input(.click(count: 1)), .input(.insertText("café")), .input(.editingKey(.tab)),
+                                         .input(.insertText("第二 👋")), .input(.scroll(dx: 0, dy: 0, phase: .began))]
         let end: [WireMessage] = [.input(.scroll(dx: 0, dy: 0, phase: .ended)),
                                   .input(.scroll(dx: 0, dy: 0, phase: .began)), scroll,
                                   .input(.scroll(dx: 0, dy: 0, phase: .cancelled)), .input(.releaseAll)]
@@ -207,7 +208,8 @@ enum TransportTests {
         let newPhoneWelcome = try decoder.decode(WireMessage.self, from: encoder.encode(original))
         precondition(newPhoneWelcome == .welcome(aspectRatio: 1.6, supportsNavigationGestures: nil))
 
-        let updated = WireMessage.welcome(aspectRatio: 1.6, supportsNavigationGestures: true, supportsNowPlaying: true)
+        let updated = WireMessage.welcome(aspectRatio: 1.6, supportsNavigationGestures: true,
+                                          supportsNowPlaying: true, supportsKeyboard: true)
         let oldPhoneWelcome = try decoder.decode(OriginalMessage.self, from: encoder.encode(updated))
         precondition(oldPhoneWelcome == original)
 

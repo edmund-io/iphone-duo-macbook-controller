@@ -19,13 +19,20 @@ private enum PadSheet: String, Identifiable {
 
 private struct PadLayout<Content: View>: View {
     @Environment(\.toolbarVerticalEdge) private var toolbarEdge
+    @State private var wide = false
     @ViewBuilder let content: (_ wide: Bool, _ toolbarEdge: HorizontalEdge?) -> Content
 
     var body: some View {
-        GeometryReader { proxy in
-            let wide = proxy.size.width >= 600 && proxy.size.height >= 500
-            content(wide, toolbarEdge)
-        }
+        content(wide, toolbarEdge)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background {
+                // The input surface shrinks above the keyboard; its toolbar layout follows the window.
+                Color.clear
+                    .onGeometryChange(for: Bool.self, of: { $0.size.width >= 600 && $0.size.height >= 500 }) {
+                        wide = $0
+                    }
+                    .ignoresSafeArea(.keyboard)
+            }
     }
 }
 
@@ -37,6 +44,7 @@ private struct PadScreen: View {
     @Environment(\.scenePhase) private var scene
     @State private var mode = PadMode.trackpad
     @State private var sheet: PadSheet?
+    @State private var keyboardSession: UUID?
     @State private var cancelGeneration = 0
     @State private var fitRequest = 0
     @AppStorage("hapticsEnabled") private var haptics = true
@@ -66,18 +74,19 @@ private struct PadScreen: View {
     }
 
     var body: some View {
-        Group {
+        ZStack {
             if fullscreen {
                 PadLayout { wide, _ in
                     let folded = isFolded(wide: wide)
                     surface(unfolded: !folded)
+                        .overlay { if folded && keyboardSession != nil { thumbWheel } }
                         .ignoresSafeArea(.container, edges: [.top, .horizontal])
                         .safeAreaInset(edge: .bottom, spacing: 0) {
                             dock(folded: folded).padding(.horizontal, 8).padding(.vertical, 3)
                         }
                         .background { trackpadBackground.ignoresSafeArea() }
                         .overlay {
-                            if folded { thumbWheel.ignoresSafeArea(.container) }
+                            if folded && keyboardSession == nil { thumbWheel.ignoresSafeArea(.container) }
                         }
                         .toolbarVisibility(.hidden, for: .navigationBar, .statusBar)
                 }
@@ -85,10 +94,22 @@ private struct PadScreen: View {
                 standardLayout
             }
         }
-        .persistentSystemOverlays(fullscreen && sheet == nil ? .hidden : .automatic)
+        .background(alignment: .bottomLeading) {
+            RemoteKeyboard(sessionID: activeKeyboardSession, send: { id, action in
+                guard activeKeyboardSession == id else { return }
+                connection.send(.input(action))
+            }, dismiss: { id in
+                if keyboardSession == id { keyboardSession = nil }
+            })
+            .frame(width: 1, height: 1)
+        }
+        .persistentSystemOverlays(fullscreen && sheet == nil && keyboardSession == nil ? .hidden : .automatic)
         .onGeometryChange(for: CGSize.self, of: { $0.size }) { _, _ in wheel.cancel() }
         .onChange(of: scene, initial: true) { _, new in
-            if new != .active { wheel.cancel() }
+            if new != .active {
+                keyboardSession = nil
+                wheel.cancel()
+            }
             switch new {
             case .active:
                 connection.start()
@@ -112,11 +133,20 @@ private struct PadScreen: View {
                 wheel.cancel()
             }
         }
-        .onChange(of: sheet) { _, _ in wheel.cancel() }
+        .onChange(of: sheet) { _, new in
+            if new != nil { keyboardSession = nil }
+            wheel.cancel()
+        }
         .onChange(of: fullscreen) { _, _ in wheel.cancel() }
-        .onChange(of: connection.inputSessionID) { _, _ in wheel.cancel() }
+        .onChange(of: connection.inputSessionID) { _, new in
+            if keyboardSession != new { keyboardSession = nil }
+            wheel.cancel()
+        }
         .onChange(of: connection.notice) { _, notice in
-            if notice != nil { wheel.cancel() }
+            if notice != nil {
+                keyboardSession = nil
+                wheel.cancel()
+            }
         }
         .onChange(of: connection.nowPlaying == nil) { _, empty in
             if empty && sheet == .nowPlaying { sheet = nil }
@@ -150,7 +180,10 @@ private struct PadScreen: View {
                             .pickerStyle(.segmented)
                             .frame(maxWidth: wide ? 360 : .infinity)
                             Spacer(minLength: 0)
-                            if folded || !wide { controlsButton }
+                            if folded || !wide {
+                                keyboardButton
+                                controlsButton
+                            }
                         }
                     }
                     VStack(spacing: 0) {
@@ -185,6 +218,8 @@ private struct PadScreen: View {
                             .accessibilityIdentifier("Input mode")
                         }
                         .visibilityPriority(.high)
+                        ToolbarItem(placement: .topBarTrailing) { keyboardButton }
+                            .visibilityPriority(.high)
                         ToolbarItem(placement: .topBarTrailing) { controlsButton }
                             .visibilityPriority(.high)
                         ToolbarOverflowMenu { options }
@@ -211,6 +246,31 @@ private struct PadScreen: View {
 
     private func isFolded(wide: Bool) -> Bool {
         hinge.map { $0 == .closed } ?? !wide
+    }
+
+    private var activeKeyboardSession: UUID? {
+        guard scene == .active, sheet == nil, connection.notice == nil, connection.connected,
+              connection.supportsKeyboard, keyboardSession == connection.inputSessionID else { return nil }
+        return keyboardSession
+    }
+
+    private var keyboardButton: some View {
+        Button {
+            if keyboardSession != nil {
+                keyboardSession = nil
+            } else if connection.supportsKeyboard {
+                keyboardSession = connection.inputSessionID
+            } else {
+                connection.notice = "Update iPhone Duo MacBook Controller Receiver on your Mac to use the keyboard."
+            }
+        } label: {
+            Image(systemName: keyboardSession == nil ? "keyboard" : "keyboard.chevron.compact.down")
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Rectangle())
+        }
+        .disabled(!connection.connected)
+        .accessibilityLabel(keyboardSession == nil ? "Show keyboard" : "Hide keyboard")
+        .accessibilityIdentifier("Keyboard")
     }
 
     private var controlsButton: some View {
@@ -265,6 +325,7 @@ private struct PadScreen: View {
                 .accessibilityLabel("Now playing, " + item.title)
                 .accessibilityIdentifier("Now Playing indicator")
             }
+            keyboardButton
             if fullscreen {
                 Menu {
                     canvasActions
@@ -434,6 +495,11 @@ private struct PadScreen: View {
                     LabeledContent("Next / previous Space", value: "Swipe three fingers left / right")
                     LabeledContent("Mission Control / App Exposé", value: "Swipe three fingers up / down")
                     LabeledContent("Browser Back / Forward", value: "Swipe four fingers right / left in Safari or Chrome")
+                }
+                Section("Keyboard") {
+                    Text("Click a text field on the Mac, then tap the keyboard button on the Duo. Type with the iPhone keyboard and use the trackpad above it to click another field.")
+                    LabeledContent("Mac keys", value: "Use Tab to move to the next field, the arrows to move the cursor, or Esc to dismiss a dialog. Return and Backspace work in the active Mac app.")
+                    LabeledContent("Hide the keyboard", value: "Tap Done above the keys or tap the keyboard button again.")
                 }
                 Section("Now Playing") {
                     Text("Tap the artwork in the control row for playback details. When folded, open Controls or use the playback indicator in fullscreen.")

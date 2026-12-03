@@ -13,6 +13,7 @@ final class PadConnection: ObservableObject {
     @Published private(set) var directWiFiEnabled = UserDefaults.standard.bool(forKey: "directWiFiEnabled")
     @Published private(set) var bluetoothStatus: String?
     @Published private(set) var supportsNavigationGestures = false
+    @Published private(set) var supportsKeyboard = false
     @Published private(set) var supportsWindowCanvas = false
     @Published private(set) var waitingToRequestCanvas = false
     @Published private(set) var canvasRequested = false
@@ -195,6 +196,8 @@ final class PadConnection: ObservableObject {
     func send(_ message: WireMessage) {
         guard let session else { return }
         switch message {
+        case .input(.insertText), .input(.editingKey):
+            guard supportsKeyboard else { return }
         case let .input(.windowPencilDown(revision, _, _)), let .input(.windowPencilMove(revision, _, _)):
             guard canvasRequested, supportsWindowCanvas, revision == canvasFrames.value?.revision else { return }
         default: break
@@ -462,7 +465,7 @@ final class PadConnection: ObservableObject {
         next.channel.onMessage = { [weak self, weak next] message in
             guard let self, let next, self.trial === next || self.session === next else { return }
             switch message {
-            case .welcome(let ratio, let supportsGestures, let supportsBluetooth, let supportsCanvas, let supportsNowPlaying):
+            case .welcome(let ratio, let supportsGestures, let supportsBluetooth, let supportsCanvas, let supportsNowPlaying, let keyboard):
                 guard ratio.isFinite, ratio > 0 else {
                     self.ended(next, reason: "The Mac sent an invalid display size.")
                     return
@@ -477,6 +480,7 @@ final class PadConnection: ObservableObject {
                     next.numbered = next.route.isDirect && supportsBluetooth == true
                     self.accept(next)
                 }
+                self.supportsKeyboard = keyboard == true
                 self.supportsWindowCanvas = next.supportsCanvas
                 if supportsNowPlaying == true && !next.subscribedToNowPlaying {
                     next.subscribedToNowPlaying = true
@@ -655,6 +659,7 @@ final class PadConnection: ObservableObject {
         connected = false
         activeRoute = nil
         supportsNavigationGestures = false
+        supportsKeyboard = false
         shortcuts = []
     }
 

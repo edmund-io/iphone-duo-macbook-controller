@@ -76,8 +76,49 @@ enum ReceiverTests {
         precondition(ShortcutCatalog.select(id: "--help", from: shortcuts) == nil)
         motionChecks()
         navigationChecks()
+        keyboardChecks()
         windowPencilChecks()
-        print("Receiver input, navigation, media key, and shortcut catalog checks passed.")
+        print("Receiver input, keyboard, navigation, media key, and shortcut catalog checks passed.")
+    }
+
+    @MainActor
+    static func keyboardChecks() {
+        var events: [CGEvent] = []
+        let input = MacInput(post: { events.append($0) }, hardwareFlags: { [.maskCommand, .maskControl] })
+        let text = "e\u{301} • 你好 👩🏾‍🚀"
+        input.handle(.insertText(""))
+        input.handle(.click(count: 1))
+        input.handle(.insertText(text))
+        input.handle(.editingKey(.tab))
+        input.handle(.insertText("next"))
+        precondition(events.map(\.type) == [.leftMouseDown, .leftMouseUp, .keyDown, .keyUp, .keyDown, .keyUp, .keyDown, .keyUp])
+        precondition(events.dropFirst(2).allSatisfy { $0.flags.isEmpty })
+        precondition(events[4].getIntegerValueField(.keyboardEventKeycode) == Int64(kVK_Tab))
+        let committed = NSEvent(cgEvent: events[2])!
+        precondition(committed.characters == text)
+        precondition(NSEvent(cgEvent: events[6])?.characters == "next")
+
+        // Exercise native text insertion/selection without sending keys to the user's desktop.
+        NSApplication.shared.setActivationPolicy(.prohibited)
+        let editor = NSTextView(frame: CGRect(x: 0, y: 0, width: 300, height: 100))
+        editor.string = "one two"
+        editor.setSelectedRange(NSRange(location: 4, length: 3))
+        editor.keyDown(with: committed)
+        precondition(editor.string == "one " + text)
+
+        events.removeAll()
+        let expected: [(EditingKey, Int)] = [
+            (.backspace, kVK_Delete), (.returnKey, kVK_Return), (.tab, kVK_Tab), (.escape, kVK_Escape),
+            (.left, kVK_LeftArrow), (.right, kVK_RightArrow), (.up, kVK_UpArrow), (.down, kVK_DownArrow),
+            (.backspace, kVK_Delete), (.backspace, kVK_Delete)
+        ]
+        for (key, code) in expected {
+            input.handle(.editingKey(key))
+            precondition(events.map(\.type) == [.keyDown, .keyUp])
+            precondition(events.allSatisfy { $0.getIntegerValueField(.keyboardEventKeycode) == Int64(code)
+                && $0.flags.isDisjoint(with: [.maskControl, .maskAlternate, .maskCommand, .maskShift]) })
+            events.removeAll()
+        }
     }
 
     static func windowPencilChecks() {

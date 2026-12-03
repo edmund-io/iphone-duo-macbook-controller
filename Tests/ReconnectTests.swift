@@ -72,13 +72,15 @@ enum ReconnectTests {
         precondition(savedDirectInterface() == "lo0")
         checkCanvas(first, channel: channels.last!)
         checkNowPlaying(first, channel: channels.last!)
+        checkKeyboard(first, channel: channels.last!)
         first.stop()
-        precondition(first.nowPlaying == nil && first.nowPlayingArtwork == nil)
+        precondition(first.nowPlaying == nil && first.nowPlayingArtwork == nil && !first.supportsKeyboard)
 
         let initialAttempts = DuoNetwork.attempts
         first.start()
         precondition(DuoNetwork.attempts == initialAttempts + 1, "Try the saved route before Bonjour reports new results")
         wait("foreground restores the direct session") { first.connected && assistRequests == 2 }
+        precondition(!first.supportsKeyboard)
         channels.last?.close()
         wait("receiver disconnect recovers while the app stays open") { first.connected && assistRequests == 3 }
         first.stop()
@@ -117,6 +119,30 @@ enum ReconnectTests {
         forgotten.stop()
         checkPencilEntry(listener: listener, name: name)
         print("Reconnect passed: pairing, foreground, connection loss, Keychain retry, Bluetooth assist, and one-time Pencil picker requests.")
+    }
+
+    static func checkKeyboard(_ phone: PadConnection, channel: PeerChannel) {
+        let oldHandler = channel.onMessage
+        defer { channel.onMessage = oldHandler }
+        var controls: [SessionControl] = []
+        channel.onMessage = { message in
+            if case let .numberedControl(_, control) = message { controls.append(control) }
+            oldHandler(message)
+        }
+        precondition(!phone.supportsKeyboard)
+        phone.send(.input(.insertText("unsupported")))
+        phone.send(.input(.editingKey(.returnKey)))
+        phone.send(.media(.mute))
+        wait("legacy receiver keyboard barrier") { controls.last == .media(.mute) }
+        precondition(controls == [.media(.mute)])
+
+        channel.send(.welcome(aspectRatio: 1.6, supportsBluetoothAssist: true, supportsNowPlaying: true,
+                              supportsKeyboard: true))
+        wait("phone learns keyboard support") { phone.supportsKeyboard }
+        let actions: [InputAction] = [.click(count: 1), .insertText("field A"), .editingKey(.tab), .insertText("👋🏽")]
+        for action in actions { phone.send(.input(action)) }
+        wait("keyboard events use the ordered input session") { controls.last == .input(.insertText("👋🏽")) }
+        precondition(controls == [.media(.mute)] + actions.map(SessionControl.input))
     }
 
     static func checkPencilEntry(listener: NWListener, name: String) {

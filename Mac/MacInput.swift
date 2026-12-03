@@ -191,7 +191,30 @@ final class MacInput {
             releaseAll()
         case let .gesture(gesture):
             if hold == nil { navigate(gesture) }
+        case let .insertText(text):
+            guard !text.isEmpty else { return }
+            postKeyboardInput(code: 0, text: text)
+        case let .editingKey(key):
+            postKeyboardInput(code: key.virtualKey)
         }
+    }
+
+    private func postKeyboardInput(code: Int, text: String? = nil) {
+        guard let source = shortcutSource,
+              let down = CGEvent(keyboardEventSource: source, virtualKey: CGKeyCode(code), keyDown: true),
+              let up = CGEvent(keyboardEventSource: source, virtualKey: CGKeyCode(code), keyDown: false) else { return }
+        // The Duo keyboard supplies its own text and has no held Mac modifiers.
+        let flags: CGEventFlags = [kVK_LeftArrow, kVK_RightArrow, kVK_UpArrow, kVK_DownArrow].contains(code)
+            ? [.maskNumericPad, .maskSecondaryFn] : []
+        down.flags = flags
+        up.flags = flags
+        if let text {
+            let units = Array(text.utf16)
+            down.keyboardSetUnicodeString(stringLength: units.count, unicodeString: units)
+            up.keyboardSetUnicodeString(stringLength: units.count, unicodeString: units)
+        }
+        post(down)
+        post(up)
     }
 
     private func scroll(dx: Double, dy: Double, phase: ScrollPhase?) {
@@ -376,6 +399,21 @@ final class MacInput {
                                               data1: data, data2: -1)?.cgEvent {
                 post(event)
             }
+        }
+    }
+}
+
+private extension EditingKey {
+    var virtualKey: Int {
+        switch self {
+        case .backspace: kVK_Delete
+        case .returnKey: kVK_Return
+        case .tab: kVK_Tab
+        case .escape: kVK_Escape
+        case .left: kVK_LeftArrow
+        case .right: kVK_RightArrow
+        case .up: kVK_UpArrow
+        case .down: kVK_DownArrow
         }
     }
 }

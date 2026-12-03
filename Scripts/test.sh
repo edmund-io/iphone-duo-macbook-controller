@@ -4,6 +4,15 @@ cd "$(dirname "$0")/.."
 output=$(mktemp -d "${TMPDIR:-/tmp}/iphone-duo-macbook-controller-tests.XXXXXX")
 trap 'rm -rf "$output"' EXIT
 
+if [ "${1:-}" = "--keyboard" ]; then
+    # Pass a booted iOS simulator's UDID when more than one simulator is running.
+    xcrun --sdk iphonesimulator swiftc -sdk "$(xcrun --sdk iphonesimulator --show-sdk-path)" \
+        -target "$(uname -m)-apple-ios27.1-simulator" \
+        Shared/WireMessage.swift Phone/RemoteKeyboard.swift Tests/RemoteKeyboardTests.swift -o "$output/keyboard"
+    xcrun simctl spawn "${2:-booted}" "$output/keyboard"
+    exit
+fi
+
 if [ "${1:-}" = "--window-capture" ]; then
     xcrun swiftc Shared/Pairing.swift Shared/CanvasVideo.swift Shared/WireMessage.swift Mac/CanvasEncoder.swift \
         Mac/WindowCanvas.swift Mac/MacInput.swift Phone/CanvasDecoder.swift Tests/WindowCanvasIntegration.swift -o "$output/window-capture"
